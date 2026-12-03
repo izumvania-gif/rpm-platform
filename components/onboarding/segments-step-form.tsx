@@ -19,7 +19,7 @@ export function SegmentsStepForm({
 }) {
   const [segments, setSegments] = useState(initialSegments)
   const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<{ name: string; description: string }[]>([])
   const [suggesting, setSuggesting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,14 +28,14 @@ export function SegmentsStepForm({
   function submit() {
     if (!name.trim()) return
     startTransition(async () => {
-      const result = await createSegmentQuick(productId, name, description)
+      const result = await createSegmentQuick(productId, name, description ?? undefined)
       if (!result.ok) {
         setError(result.error)
         return
       }
       setSegments((prev) => [...prev, result.segment])
       setName('')
-      setDescription('')
+      setDescription(null)
       setError(null)
     })
   }
@@ -73,7 +73,7 @@ export function SegmentsStepForm({
           Добавить
         </Button>
       </div>
-      {description && (
+      {description !== null && (
         <Input aria-label="Описание сегмента" value={description} onChange={(e) => setDescription(e.target.value)} />
       )}
       {aiEnabled && (
@@ -87,7 +87,7 @@ export function SegmentsStepForm({
                 <li key={index} className="rounded-md border p-3">
                   <p className="font-medium">{draft.name}</p>
                   <p className="text-sm">{draft.description}</p>
-                  <Button type="button" variant="ghost" onClick={() => {
+                  <Button type="button" variant="ghost" disabled={Boolean(name.trim())} onClick={() => {
                     setName(draft.name)
                     setDescription(draft.description)
                   }}>

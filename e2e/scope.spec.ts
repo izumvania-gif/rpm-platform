@@ -108,3 +108,20 @@ test('/pm с несуществующим productId говорит об этом
   await page.goto(`/pm/roadmap?productId=${deletedId}zzz`)
   await expect(page.getByText('Продукта из ссылки больше нет')).toBeVisible()
 })
+
+test('история на обзоре показывает активный продукт и явно переключается на все', async ({ page }) => {
+  await createProductViaUI(page, uniqueName('First feed product'))
+  const firstUrl = new URL(await addSegment(page, uniqueName('First feed segment'))).pathname
+  await createProductViaUI(page, uniqueName('Second feed product'))
+  const secondUrl = new URL(await addSegment(page, uniqueName('Second feed segment'))).pathname
+
+  await page.goto('/')
+  const activity = page.getByText('Последняя активность', { exact: true })
+  await expect(activity).toBeVisible()
+  await expect(page.locator(`main a[href="${secondUrl}"]`)).toBeVisible()
+  await expect(page.locator(`main a[href="${firstUrl}"]`)).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Все продукты', exact: true }).click()
+  await expect(page).toHaveURL(/\?feeds=all$/)
+  await expect(page.locator(`main a[href="${firstUrl}"]`)).toBeVisible()
+})

@@ -147,3 +147,25 @@ describe('updateHypothesisField', () => {
     ).toBeNull()
   })
 })
+
+it('rejects links to a JTBD in another product in both create flows', async () => {
+  const product = await createTestProduct()
+  const otherProduct = await createTestProduct()
+  const jtbd = await prisma.jTBD.create({
+    data: { title: 'T', category: 'C', productId: otherProduct.id, userId: otherProduct.userId },
+  })
+
+  const redirect = await captureRedirect(() =>
+    createHypothesis(buildFormData({
+      statement: 'Cross-product hypothesis',
+      status: 'DRAFT',
+      productId: product.id,
+      jtbdId: jtbd.id,
+    }))
+  )
+  expect(redirect).toContain('/hypotheses/new?')
+  expect(await createHypothesisQuick(product.id, 'Cross-product hypothesis', jtbd.id)).toMatchObject({
+    ok: false,
+  })
+  expect(await prisma.hypothesis.count({ where: { productId: product.id } })).toBe(0)
+})

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { Prisma, RoadmapStatus, RoadmapVisibility } from '@prisma/client'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { PRODUCT_LINK_ERROR, validProductLinks } from '@/lib/product-links'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
 import { assertOwned, denyUnowned } from '@/lib/ownership'
@@ -70,6 +71,14 @@ export async function createRoadmapItem(formData: FormData) {
   // owned before anything is written into it.
   await assertOwned('product', parsed.data.productId, getCurrentUserId())
 
+  if (!(await validProductLinks(parsed.data.productId, getCurrentUserId(), [
+    ['feature', parsed.data.featureId],
+    ['jtbd', parsed.data.jtbdId],
+  ]))) {
+    redirect(`/pm/roadmap/new?productId=${encodeURIComponent(parsed.data.productId)}&error=${encodeURIComponent(PRODUCT_LINK_ERROR)}`)
+  }
+  if (parsed.data.ownerId) await assertOwned('person', parsed.data.ownerId, getCurrentUserId())
+
   await prisma.roadmapItem.create({
     data: { ...parsed.data, userId: getCurrentUserId() },
   })
@@ -85,6 +94,15 @@ export async function updateRoadmapItem(id: string, formData: FormData) {
   if (!parsed.success) {
     redirect(`/pm/roadmap/${id}/edit?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
   }
+
+  await assertOwned('product', parsed.data.productId, getCurrentUserId())
+  if (!(await validProductLinks(parsed.data.productId, getCurrentUserId(), [
+    ['feature', parsed.data.featureId],
+    ['jtbd', parsed.data.jtbdId],
+  ]))) {
+    redirect(`/pm/roadmap/${id}/edit?error=${encodeURIComponent(PRODUCT_LINK_ERROR)}`)
+  }
+  if (parsed.data.ownerId) await assertOwned('person', parsed.data.ownerId, getCurrentUserId())
 
   const item = await prisma.roadmapItem.update({ where: { id }, data: parsed.data })
   revalidatePath('/pm/roadmap')

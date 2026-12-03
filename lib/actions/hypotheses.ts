@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { HypothesisStatus, type Hypothesis } from '@prisma/client'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { PRODUCT_LINK_ERROR, validProductLinks } from '@/lib/product-links'
 import { prisma } from '@/lib/prisma'
 import { safeRedirectPath } from '@/lib/safe-redirect'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -51,6 +52,14 @@ export async function createHypothesis(formData: FormData) {
   // owned before anything is written into it.
   await assertOwned('product', parsed.data.productId, getCurrentUserId())
 
+  if (!(await validProductLinks(parsed.data.productId, getCurrentUserId(), [
+    ['jtbd', parsed.data.jtbdId],
+    ['segment', parsed.data.segmentId],
+    ['research', parsed.data.researchId],
+  ]))) {
+    redirect(`/hypotheses/new?productId=${encodeURIComponent(parsed.data.productId)}&error=${encodeURIComponent(PRODUCT_LINK_ERROR)}`)
+  }
+
   const { tags, ...data } = parsed.data
   const hypothesis = await prisma.hypothesis.create({
     data: {
@@ -74,6 +83,15 @@ export async function updateHypothesis(id: string, formData: FormData) {
   const parsed = parseHypothesisForm(formData)
   if (!parsed.success) {
     redirect(`/hypotheses/${id}/edit?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
+  }
+
+  await assertOwned('product', parsed.data.productId, getCurrentUserId())
+  if (!(await validProductLinks(parsed.data.productId, getCurrentUserId(), [
+    ['jtbd', parsed.data.jtbdId],
+    ['segment', parsed.data.segmentId],
+    ['research', parsed.data.researchId],
+  ]))) {
+    redirect(`/hypotheses/${id}/edit?error=${encodeURIComponent(PRODUCT_LINK_ERROR)}`)
   }
 
   const { tags, ...data } = parsed.data
@@ -133,6 +151,10 @@ export async function createHypothesisQuick(
   const trimmedStatement = statement.trim()
   if (!productId || !trimmedStatement) {
     return { ok: false, error: 'Укажите продукт и формулировку' }
+  }
+
+  if (!(await validProductLinks(productId, getCurrentUserId(), [['jtbd', jtbdId], ['segment', segmentId]]))) {
+    return { ok: false, error: PRODUCT_LINK_ERROR }
   }
 
   const hypothesis = await prisma.hypothesis.create({

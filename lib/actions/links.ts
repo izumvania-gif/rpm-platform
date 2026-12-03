@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
-import { denyUnowned } from '@/lib/ownership'
+import { NOT_OWNED_ERROR } from '@/lib/ownership'
+import { linkedProductId, PRODUCT_LINK_ERROR } from '@/lib/product-links'
 import { linkMatrixByKind, type LinkKind } from '@/lib/link-matrix'
 
 // One toggle of one cell in a link matrix (Связи).
@@ -13,10 +14,8 @@ import { linkMatrixByKind, type LinkKind } from '@/lib/link-matrix'
 // createXQuick convention: `{ ok }` back to the client, which holds the
 // optimistic state and reverts on failure.
 //
-// Both ids come from the client, so both go through denyUnowned — the row's
-// model and the column's. Checking only one would leave the other as a
-// cross-tenant write: `jtbd.update({ data: { segments: { connect: { id } } } })`
-// happily attaches a segment belonging to somebody else.
+// Both records must belong to the caller. A mismatched existing link may
+// still be disconnected so repair stays possible.
 
 export async function setLink(
   kind: LinkKind,
@@ -27,10 +26,12 @@ export async function setLink(
   const meta = linkMatrixByKind(kind)
   const userId = getCurrentUserId()
 
-  const rowDenied = await denyUnowned(meta.rowModel, rowId, userId)
-  if (rowDenied) return rowDenied
-  const colDenied = await denyUnowned(meta.colModel, colId, userId)
-  if (colDenied) return colDenied
+  const [rowProduct, columnProduct] = await Promise.all([
+    linkedProductId(meta.rowModel, rowId, userId),
+    linkedProductId(meta.colModel, colId, userId),
+  ])
+  if (!rowProduct || !columnProduct) return { ok: false, error: NOT_OWNED_ERROR }
+  if (linked && rowProduct !== columnProduct) return { ok: false, error: PRODUCT_LINK_ERROR }
 
   const op = linked ? 'connect' : 'disconnect'
 

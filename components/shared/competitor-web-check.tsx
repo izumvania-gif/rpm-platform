@@ -26,18 +26,18 @@ export function CompetitorWebCheck({
   const [evidence, setEvidence] = useState<WebEvidence | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const request = checkRequest.safeParse({ name, assertion, domain })
+  const request = checkRequest.safeParse({ name, assertion, domain: domain.trim() || undefined })
 
   async function check() {
     if (!request.success) return
     setBusy(true)
     setEvidence(null)
-    setMessage('Ищем официальные источники…')
+    setMessage('Ищем и сопоставляем источники…')
     try {
       const result = await checkCompetitor(request.data)
       if (!result.ok) throw Error(result.error)
       setEvidence(result.evidence)
-      setMessage(result.evidence ? '' : 'Подтверждение не найдено. Проверьте домен или уточните утверждение.')
+      setMessage(result.evidence ? '' : 'Прямого подтверждения или опровержения в найденных источниках нет. Попробуйте уточнить утверждение.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Поиск прерван.')
     } finally { setBusy(false) }
@@ -69,7 +69,7 @@ export function CompetitorWebCheck({
     <summary className="cursor-pointer text-sm font-medium">Проверить в интернете</summary>
     {saved && <EvidenceCard evidence={saved} />}
     {enabled ? <>
-      <label className="block text-sm">Официальный домен
+      <label className="block text-sm">Официальный домен (необязательно)
         <Input placeholder="example.com" maxLength={253} value={domain} disabled={busy}
           onChange={event => { setDomain(event.target.value); clearResult() }} />
       </label>
@@ -78,7 +78,7 @@ export function CompetitorWebCheck({
           maxLength={220} value={assertion} disabled={busy}
           onChange={event => { setAssertion(event.target.value); clearResult() }} />
       </label>
-      <p className="text-xs text-muted-foreground">В Tavily будут отправлены название конкурента, домен и этот текст.</p>
+      <p className="text-xs text-muted-foreground">В Tavily будут отправлены название конкурента и этот текст.</p>
       <Button type="button" variant="outline" disabled={busy || !request.success} onClick={check}>Найти источник</Button>
     </> : <p className="text-sm text-muted-foreground">Для поиска настройте TAVILY_API_KEY на сервере и подключение ИИ.</p>}
     {message && <p role="status" className="text-sm">{message}</p>}
@@ -96,8 +96,14 @@ function EvidenceCard({ evidence }: { evidence: WebEvidence }) {
     <p className="font-medium">{verdictLabels[evidence.verdict]}</p>
     <p>{evidence.assertion}</p>
     <p>{evidence.finding}</p>
-    <blockquote className="border-l pl-2 text-muted-foreground">«{evidence.quote}»</blockquote>
-    <a className="block break-words underline" href={evidence.url} target="_blank" rel="noreferrer">{evidence.title}</a>
+    <p className="text-xs text-muted-foreground">Источников в выводе: {evidence.sources?.length ?? 1}</p>
+    <ul className="space-y-2">
+      {(evidence.sources ?? [{ ...evidence, stance: undefined }]).map(source => <li key={source.url}>
+        <a className="block break-words underline" href={source.url} target="_blank" rel="noreferrer">{source.title} · {new URL(source.url).hostname}</a>
+        {source.stance && <p className="text-xs text-muted-foreground">{verdictLabels[source.stance]}</p>}
+        <blockquote className="border-l pl-2 text-muted-foreground">«{source.quote}»</blockquote>
+      </li>)}
+    </ul>
     <time className="text-xs text-muted-foreground" dateTime={evidence.checkedAt}>{evidence.checkedAt.slice(0, 10)}</time>
   </div>
 }

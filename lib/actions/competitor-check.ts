@@ -10,7 +10,7 @@ import { prisma } from '@/lib/prisma'
 export async function checkCompetitor(value: unknown) {
   const checked = checkRequest.safeParse(value)
   if (!checked.success) {
-    return { ok: false as const, error: 'Укажите название, проверяемое утверждение и официальный домен без https://.' }
+    return { ok: false as const, error: 'Укажите название и публичное утверждение. Если указан домен, уберите https:// и путь.' }
   }
   if (!isCompetitorSearchConfigured()) return { ok: false as const, error: 'Интернет-поиск не настроен.' }
   try {

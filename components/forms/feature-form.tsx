@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import type { JTBD, Product, RTB } from '@prisma/client'
+import { FeatureAvailability, type JTBD, type Product, type RTB } from '@prisma/client'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select'
 import { getDefaultProductId, setDefaultProductId } from '@/lib/client-storage'
 
 export interface FeatureFormValues {
+  availability?: FeatureAvailability
   name?: string
   description?: string | null
   productId?: string
@@ -90,6 +91,17 @@ export function FeatureForm({
                 {p.name}
               </option>
             ))}
+          </Select>
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="availability">Доступность</Label>
+          <Select
+            id="availability"
+            name="availability"
+            defaultValue={defaultValues?.availability ?? FeatureAvailability.UNVERIFIED}
+          >
+            <option value={FeatureAvailability.UNVERIFIED}>Не подтверждено</option>
+            <option value={FeatureAvailability.AVAILABLE}>Уже доступно</option>
           </Select>
         </div>
         <div className="space-y-2 sm:col-span-2">

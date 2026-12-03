@@ -43,7 +43,11 @@ interface FeedItem {
   createdAt?: Date
 }
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: { feeds?: string }
+}) {
   const userId = getCurrentUserId()
 
   // Все показатели — по активному продукту (фаза 20). До этого карточка
@@ -53,6 +57,8 @@ export default async function Home() {
   // один экран давал два ответа на «где я». «По всем продуктам» — это CPO.
   const activeProductId = await getActiveProductId(userId)
   const scope = activeProductId ?? undefined
+  const allFeeds = searchParams.feeds === 'all'
+  const feedScope = allFeeds ? undefined : scope
 
   const dashboardMetrics = Promise.all([
     getGapsCounts(userId, scope),
@@ -90,31 +96,31 @@ export default async function Home() {
     // Девять запросов на каждый рендер дашборда — не та цена, которую стоит
     // платить за мёртвые переменные.
     prisma.product.count({ where: { userId } }),
-    prisma.research.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.segment.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.jTBD.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.hypothesis.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.research.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.segment.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.jTBD.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.hypothesis.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
     prisma.conversation.findMany({
-      where: { userId, pinned: true },
+      where: { userId, productId: feedScope, pinned: true },
       orderBy: { updatedAt: 'desc' },
     }),
     prisma.competitor.findMany({
-      where: { userId, pinned: true },
+      where: { userId, productId: feedScope, pinned: true },
       orderBy: { updatedAt: 'desc' },
     }),
-    prisma.feature.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.rTB.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.insight.findMany({ where: { userId, pinned: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.product.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.research.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.segment.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.jTBD.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.hypothesis.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.conversation.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.competitor.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.feature.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.rTB.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
-    prisma.insight.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.feature.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.rTB.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.insight.findMany({ where: { userId, productId: feedScope, pinned: true }, orderBy: { updatedAt: 'desc' } }),
+    prisma.product.findMany({ where: { userId, id: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.research.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.segment.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.jTBD.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.hypothesis.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.conversation.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.competitor.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.feature.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.rTB.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
+    prisma.insight.findMany({ where: { userId, productId: feedScope }, orderBy: { updatedAt: 'desc' }, take: 15 }),
   ])
 
   const [
@@ -396,6 +402,17 @@ export default async function Home() {
         <DashboardGapsSummary counts={gapsCounts} />
       </div>
 
+      {activeProductId && productCount > 1 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground" aria-label="Область лент">
+          <span>Закреплённое и активность</span>
+          <Link href="/" aria-current={!allFeeds ? 'true' : undefined} className={!allFeeds ? 'font-semibold text-foreground' : 'underline'}>
+            Активный продукт
+          </Link>
+          <Link href="/?feeds=all" aria-current={allFeeds ? 'true' : undefined} className={allFeeds ? 'font-semibold text-foreground' : 'underline'}>
+            Все продукты
+          </Link>
+        </div>
+      )}
       <DashboardWidgetGrid
         widgets={{
           'jtbd-coverage': <DashboardJtbdCoverage coverage={jtbdCoverage} />,

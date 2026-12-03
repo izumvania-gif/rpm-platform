@@ -457,7 +457,13 @@ model ProductResource {
 }
 
 // Фичи — как продукт решает JTBD
+enum FeatureAvailability {
+  UNVERIFIED
+  AVAILABLE
+}
+
 model Feature {
+  availability FeatureAvailability @default(UNVERIFIED)
   id          String   @id @default(cuid())
   name        String
   description String?  @db.Text

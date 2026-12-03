@@ -54,6 +54,7 @@ export default async function NewFeaturePage({
             duplicateSource
               ? {
                   ...duplicateSource,
+                  availability: undefined,
                   productId: searchParams.productId ?? duplicateSource.productId,
                   // Text handed over from quick capture wins: it is what the
                   // person just typed, and losing it is the whole failure the

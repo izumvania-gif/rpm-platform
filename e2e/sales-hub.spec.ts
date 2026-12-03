@@ -26,6 +26,7 @@ test('shows sales-kit resources first, and a qualitative answer for "do we have 
   const featureName = uniqueName('SSO login')
   await page.goto('/features/new')
   await page.getByLabel('Название').fill(featureName)
+  await selectOptionRobust(page, page.getByLabel('Доступность'), 'Уже доступно')
   await selectOptionRobust(page, page.getByLabel('Продукт', { exact: true }), productName)
   await page.getByRole('button', { name: 'Создать' }).click()
   await page.waitForURL(/\/features\/(?!new)[^/]+$/)
@@ -62,5 +63,5 @@ test('shows sales-kit resources first, and a qualitative answer for "do we have 
   // Nothing matches.
   await page.getByLabel('Название фичи').fill(uniqueName('Totally unrelated query'))
   await page.getByRole('button', { name: 'Найти' }).click()
-  await expect(page.getByText('Не найдено')).toBeVisible()
+  await expect(page.getByText('Совпадений не найдено')).toBeVisible()
 })

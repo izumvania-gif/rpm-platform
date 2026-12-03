@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import type { Feature } from '@prisma/client'
+import { FeatureAvailability, type Feature } from '@prisma/client'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
@@ -13,6 +13,7 @@ import { optionalString, type InlineFieldResult } from '@/lib/validation'
 const featureSchema = z.object({
   name: z.string().trim().min(1, 'Название обязательно'),
   description: optionalString(),
+  availability: z.nativeEnum(FeatureAvailability).optional(),
   productId: z.string().trim().min(1, 'Продукт обязателен'),
 })
 
@@ -20,6 +21,7 @@ function parseFeatureForm(formData: FormData) {
   const parsed = featureSchema.safeParse({
     name: formData.get('name'),
     description: formData.get('description'),
+    availability: formData.get('availability') ?? undefined,
     productId: formData.get('productId'),
   })
   return {

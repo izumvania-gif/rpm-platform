@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { RoadmapStatus } from '@prisma/client'
+import { FeatureAvailability, RoadmapStatus } from '@prisma/client'
 import { CircleCheck, CircleDashed, CircleDot, CircleX, Package, Search } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -67,6 +67,13 @@ export default async function SalesHubPage({
                 name: { contains: q, mode: 'insensitive' },
               },
               orderBy: { name: 'asc' },
+              include: {
+                roadmapItems: {
+                  where: { productId: selectedProductId, userId, status: { in: SALES_RELEVANT_ROADMAP_STATUSES } },
+                  select: { id: true, title: true, status: true },
+                  orderBy: { title: 'asc' },
+                },
+              },
             })
           : Promise.resolve([]),
         q
@@ -82,6 +89,9 @@ export default async function SalesHubPage({
           : Promise.resolve([]),
       ])
     : [[], [], []]
+
+  const linkedRoadmapIds = new Set(matchedFeatures.flatMap((feature) => feature.roadmapItems.map((item) => item.id)))
+  const standaloneRoadmapItems = matchedRoadmapItems.filter((item) => !linkedRoadmapIds.has(item.id))
 
   resources.sort(
     (a, b) => RESOURCE_KIND_ORDER.indexOf(a.kind) - RESOURCE_KIND_ORDER.indexOf(b.kind)
@@ -150,8 +160,7 @@ export default async function SalesHubPage({
 
                 {q && (
                   <div className="mt-4 space-y-2">
-                    {matchedFeatures.length > 0 ? (
-                      matchedFeatures.map((feature) => (
+                    {matchedFeatures.map((feature) => (
                         <div
                           key={feature.id}
                           className="flex items-center gap-2 rounded-md border p-3 text-sm"
@@ -163,11 +172,17 @@ export default async function SalesHubPage({
                           <Link href={`/features/${feature.id}`} className="hover:underline">
                             {feature.name}
                           </Link>
-                          <span className="text-muted-foreground">— уже есть</span>
+                          <span className="text-muted-foreground">
+                            — {feature.availability === FeatureAvailability.AVAILABLE ? 'уже есть' : 'доступность не подтверждена'}
+                          </span>
+                          {feature.roadmapItems.map((item) => (
+                            <span key={item.id} className="text-muted-foreground">
+                              {item.title} — {roadmapStatusLabels[item.status]}
+                            </span>
+                          ))}
                         </div>
-                      ))
-                    ) : matchedRoadmapItems.length > 0 ? (
-                      matchedRoadmapItems.map((item) => (
+                      ))}
+                    {standaloneRoadmapItems.map((item) => (
                         <div
                           key={item.id}
                           className="flex items-center gap-2 rounded-md border p-3 text-sm"
@@ -188,11 +203,11 @@ export default async function SalesHubPage({
                             — {roadmapStatusLabels[item.status]}
                           </span>
                         </div>
-                      ))
-                    ) : (
+                      ))}
+                    {matchedFeatures.length === 0 && standaloneRoadmapItems.length === 0 && (
                       <div className="flex items-center gap-2 rounded-md border p-3 text-sm text-muted-foreground">
                         <CircleX size={15} className="shrink-0" />
-                        Не найдено — такой фичи нет и пока не в планах.
+                        Совпадений не найдено
                       </div>
                     )}
                   </div>

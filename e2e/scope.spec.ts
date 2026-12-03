@@ -128,7 +128,10 @@ test('ленты на обзоре показывают активный про�
     await expect(feed.locator(`a[href="${firstUrl}"]`)).toHaveCount(0)
   }
 
-  await page.getByRole('link', { name: 'Все продукты', exact: true }).click()
+  await page
+    .getByLabel('Область лент')
+    .getByRole('link', { name: 'Все продукты', exact: true })
+    .click()
   await expect(page).toHaveURL(/\?feeds=all$/)
   for (const feed of [activity, pinned]) {
     await expect(feed.locator(`a[href="${firstUrl}"]`)).toBeVisible()

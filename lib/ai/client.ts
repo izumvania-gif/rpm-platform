@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { getAiSettings } from './settings'
 
 const completion = z.object({
   choices: z.array(z.object({
@@ -8,11 +9,12 @@ const completion = z.object({
 })
 
 export function isAiConfigured() {
-  return Boolean(process.env.AI_API_URL && process.env.AI_API_TOKEN && process.env.AI_MODEL)
+  const settings = getAiSettings()
+  return Boolean(settings.url && settings.token && settings.model)
 }
 
 export async function completeJson(instruction: string, input: object): Promise<unknown> {
-  const { AI_API_URL, AI_API_TOKEN, AI_MODEL } = process.env
+  const { url: AI_API_URL, token: AI_API_TOKEN, model: AI_MODEL } = getAiSettings()
   if (!AI_API_URL || !AI_API_TOKEN || !AI_MODEL) throw new Error('AI configuration is incomplete')
 
   const response = await fetch(AI_API_URL, {

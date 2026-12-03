@@ -12,6 +12,18 @@ import { Textarea } from '@/components/ui/textarea'
 type Section = { title: string; text: string }
 type Source = { filename: string; key: string; sections: Section[] }
 
+const steps: { title: string; kinds: ImportItem['kind'][] }[] = [
+  { title: 'Карточка продукта', kinds: [] },
+  { title: 'Сегменты и покупатели', kinds: ['segment', 'buyer'] },
+  { title: 'Задачи клиентов', kinds: ['job'] },
+  { title: 'Функциональность', kinds: ['feature'] },
+  { title: 'Маркетинговые обещания', kinds: ['claim'] },
+  { title: 'Планы развития', kinds: ['roadmap'] },
+  { title: 'Конкуренты и альтернативы', kinds: ['competitor', 'alternative'] },
+  { title: 'Материалы для продаж', kinds: ['material'] },
+  { title: 'Проверка и сохранение', kinds: [] },
+]
+
 function batches(sections: Section[]) {
   const groups: Section[][] = []
   let current: Section[] = []
@@ -39,9 +51,11 @@ export function KitForm({ enabled }: { enabled: boolean }) {
   const [draft, setDraft] = useState<ImportDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [step, setStep] = useState(0)
   async function open(file?: File) {
     setSource(null)
     setDraft(null)
+    setStep(0)
     setMessage('')
     if (!file) return
     setBusy(true)
@@ -96,7 +110,7 @@ export function KitForm({ enabled }: { enabled: boolean }) {
     }) })
   }
   async function save() {
-    if (!draft) return
+    if (!draft || step !== steps.length - 1) return
     setBusy(true)
     try {
       const result = await saveKit(draft)
@@ -115,9 +129,13 @@ export function KitForm({ enabled }: { enabled: boolean }) {
     {source && !draft && <Button disabled={busy || !enabled} onClick={generate}>Отправить текст в ИИ и подготовить черновик</Button>}
     <p role="status">{message}</p>
     {draft && <fieldset disabled={busy} className="space-y-4">
+      <p className="text-sm text-muted-foreground">Шаг {step + 1} из {steps.length}</p>
+      <h2 className="text-xl font-semibold">{steps[step].title}</h2>
+      {step === 0 && <>
       <label className="block">Название продукта<Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
       <label className="block">Описание продукта<Textarea value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} /></label>
-      {draft.items.map((row,i) => <div key={i} className="space-y-2 rounded-md border p-3">
+      </>}
+      {draft.items.map((row,i) => steps[step].kinds.includes(row.kind) ? <div key={i} className="space-y-2 rounded-md border p-3">
         <label>Тип записи <select value={row.kind} onChange={e => change(i,{ kind: e.target.value as ImportItem['kind'] })}>
           {kinds.map(k => <option key={k} value={k}>{labels[k]}</option>)}
         </select></label>
@@ -126,8 +144,18 @@ export function KitForm({ enabled }: { enabled: boolean }) {
         <details><summary>Источник · {row.source}</summary><blockquote>{row.quote}</blockquote></details>
         {row.links.length > 0 && <p>Связи: {row.links.join(', ')}</p>}
         <Button type="button" variant="outline" onClick={() => setDraft({ ...draft, items: draft.items.filter((_,n) => n !== i).map(other => ({ ...other, links: other.links.filter(link => link !== row.name) })) })}>Исключить</Button>
-      </div>)}
-      <Button onClick={save} disabled={!draft.name.trim() || !draft.items.length}>Сохранить продукт и записи</Button>
+      </div> : null)}
+      {step > 0 && step < steps.length - 1 && !draft.items.some(row => steps[step].kinds.includes(row.kind)) && <p>Предложений для этого шага нет. Можно продолжить.</p>}
+      {step === steps.length - 1 && <div className="space-y-2">
+        <p>{draft.name}</p><p>{draft.description}</p>
+        <ul>{steps.slice(1,-1).map(group => <li key={group.title}>{group.title}: {draft.items.filter(row => group.kinds.includes(row.kind)).length}</li>)}</ul>
+        <p>Все выбранные записи и связи будут сохранены вместе.</p>
+      </div>}
+      <div className="flex flex-wrap gap-3">
+      {step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Назад</Button>}
+      {step < steps.length - 1 && <Button type="button" disabled={!draft.name.trim()} onClick={() => setStep(step + 1)}>Согласовать и продолжить</Button>}
+      {step === steps.length - 1 && <Button onClick={save} disabled={!draft.name.trim() || !draft.items.length}>Сохранить продукт и записи</Button>}
+      </div>
     </fieldset>}
   </div>
 }

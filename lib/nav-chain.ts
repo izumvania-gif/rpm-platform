@@ -34,6 +34,7 @@ export const OVERVIEW: NavNode = {
   children: [
     { href: '/products', label: 'Продукты' },
     { href: '/products/import', label: 'Импортировать продукт' },
+    { href: '/settings/ai', label: 'Подключение ИИ' },
     { href: '/reports', label: 'Отчёты' },
   ],
 }

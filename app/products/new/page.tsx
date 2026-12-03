@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
 import { createProduct } from '@/lib/actions/products'
@@ -21,6 +22,7 @@ export default async function NewProductPage({
   return (
     <main className="container py-12">
       <h1 className="text-2xl font-bold mb-8">Новый продукт</h1>
+      <Link href="/products/import" className="mb-6 block underline">Создать из сейл-кита — пройти мастер с ИИ</Link>
       <ProductForm
         action={createProduct}
         error={searchParams.error}

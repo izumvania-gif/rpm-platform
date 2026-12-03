@@ -48,6 +48,14 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
+    // Existing specs cover the full workspace. Workspace mode specs start with a clean browser.
+    storageState: {
+      cookies: [{
+        name: 'rpm-workspace-mode', value: 'advanced', domain: 'localhost', path: '/',
+        expires: -1, httpOnly: true, secure: false, sameSite: 'Lax',
+      }],
+      origins: [],
+    },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

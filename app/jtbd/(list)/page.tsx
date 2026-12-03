@@ -1,3 +1,4 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -48,7 +49,7 @@ export default async function JtbdPage() {
   return (
     <main className="container py-12">
       <div className="flex flex-wrap items-start justify-between gap-4 mb-2">
-        <SectionHeading level={1} title="JTBD" description={moduleByHref['/jtbd'].description} />
+        <SectionHeading level={1} title={isAdvancedWorkspace() ? "JTBD" : "Джобы"} description={isAdvancedWorkspace() ? moduleByHref['/jtbd'].description : undefined} />
         <div className="flex flex-wrap items-center gap-2">
           <JtbdViewTabs active="list" />
           <QuickAddButton

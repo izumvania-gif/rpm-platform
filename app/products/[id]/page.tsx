@@ -1,3 +1,5 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
+import { ProductDecisions } from '@/components/products/product-decisions'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
@@ -48,6 +50,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function ProductDetailPage({ params }: { params: { id: string } }) {
   const userId = getCurrentUserId()
+  if (!isAdvancedWorkspace()) return <ProductDecisions productId={params.id} activate />
   const [product, people, departments] = await Promise.all([
     prisma.product.findFirst({
       where: { id: params.id, userId },

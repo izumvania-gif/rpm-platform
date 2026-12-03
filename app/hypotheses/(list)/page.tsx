@@ -1,3 +1,4 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -33,7 +34,7 @@ export default async function HypothesesPage() {
         <SectionHeading
           level={1}
           title="Гипотезы"
-          description={moduleByHref['/hypotheses'].description}
+          description={isAdvancedWorkspace() ? moduleByHref['/hypotheses'].description : undefined}
         />
         {/* «+» вплотную к «Новый …» (фаза 21): одна точка создания, а не
             две кнопки, разнесённые по заголовку. */}

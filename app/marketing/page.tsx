@@ -1,3 +1,4 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -22,6 +23,7 @@ export const dynamic = 'force-dynamic'
 const SORT_OPTIONS = [{ value: 'created_desc', label: 'Сначала новые' }]
 
 export default async function MarketingPage({ searchParams }: { searchParams: { sort?: string } }) {
+  const advanced = isAdvancedWorkspace()
   const sort = SORT_OPTIONS.some((o) => o.value === searchParams.sort)
     ? (searchParams.sort as string)
     : 'created_desc'
@@ -50,7 +52,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         <SectionHeading
           level={1}
           title="Обещания"
-          description={moduleByHref['/marketing'].description}
+          description={advanced ? moduleByHref['/marketing'].description : undefined}
         />
         {/* «+» вплотную к «Новый …» (фаза 21): одна точка создания, а не
             две кнопки, разнесённые по заголовку. */}
@@ -65,13 +67,10 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
           </Link>
         </div>
       </div>
-      {/* Единственное место, где аббревиатура называется вслух: раздел везде
-          зовётся «Обещания» (фаза 19, plans/2.3-scenario-audit-plan.md), а
-          RTB остаётся пояснением для тех, кто знает термин. */}
-      <p className="text-sm text-muted-foreground mb-6">
+      {advanced && <p className="text-sm text-muted-foreground mb-6">
         Обещание клиенту — в маркетинге это называют RTB, Reasons To Believe — то, что мы утверждаем
         о продукте и на какие фичи при этом опираемся.
-      </p>
+      </p>}
 
       {rtbs.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 mb-6">

@@ -5,8 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ChevronDown, ChevronRight, Inbox as InboxIcon, LayoutGrid } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useNavStage } from '@/components/shared/use-nav-stage'
-import { isBaseModule, shouldOfferStageToggle, type NavStage } from '@/lib/nav-disclosure'
+import { setAdvancedWorkspace } from '@/lib/actions/workspace-mode'
 import { CHAIN, GROUPS, OVERVIEW, isNodeActive, type NavNode } from '@/lib/nav-chain'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
 import { KeyboardShortcutsOverlay } from '@/components/shared/keyboard-shortcuts-overlay'
@@ -159,39 +158,36 @@ function NavEntry({ node, pathname }: { node: NavNode; pathname: string }) {
 }
 
 export function SiteNav({
-  autoStage = 'full',
+  advanced = false,
   products = [],
   activeProductId = null,
 }: {
-  autoStage?: NavStage
+  advanced?: boolean
   products?: ActiveProduct[]
   activeProductId?: string | null
 }) {
   const pathname = usePathname()
-  const { stage, override, choose } = useNavStage(autoStage)
+  const [pending, setPending] = useState(false)
+  const toggleMode = async () => {
+    setPending(true)
+    try {
+      await setAdvancedWorkspace(!advanced)
+    } finally {
+      setPending(false)
+    }
+  }
 
   if (isNodeActive({ href: '/public', label: '' }, pathname)) {
     return <PublicHeader />
   }
 
-  // Базовый режим оставляет только начало метода. Правило прежнее и его нельзя
-  // ослаблять: скрывается лишь пустое, и раздел, на котором пользователь
-  // сейчас стоит, показывается всегда — меню не имеет права спрятать страницу,
-  // которую человек открыл.
-  const visible = (nodes: NavNode[]) =>
-    nodes.filter(
-      (node) => stage === 'full' || isBaseModule(node.href) || isNodeActive(node, pathname)
-    )
-  const chain = visible(CHAIN)
-  const groups = visible(GROUPS)
-
-  // Теперь переключатель показывается всегда, а не только в свёрнутом виде.
-  // Прежнее ограничение («место в шапке дефицитно») сняла вторая строка:
-  // раньше единственным безусловным местом для него была плитка разделов на
-  // дашборде, и с её удалением зрелый пользователь остался бы без способа
-  // свернуть меню обратно.
-  const offerToggle = shouldOfferStageToggle(autoStage, override) || stage === 'full'
-  const toggleLabel = stage === 'basic' ? 'Все разделы' : 'Только основное'
+  const overview = advanced ? OVERVIEW : {
+    ...OVERVIEW, children: OVERVIEW.children?.filter(({ href }) => href === '/products'),
+  }
+  const chain = advanced ? CHAIN : CHAIN.filter((node) => node.href !== '/features')
+    .map(({ href, label }) => ({ href, label: href === '/jtbd' ? 'Джобы' : label }))
+  const groups = advanced ? GROUPS : []
+  const toggleLabel = advanced ? 'Обычный режим' : 'Расширенный режим'
 
   return (
     <header className="print:hidden">
@@ -217,11 +213,11 @@ export function SiteNav({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <SearchBox />
+            {advanced && <SearchBox />}
             {/* Инбокс — способ попасть ВНУТРЬ данных, как поиск, а не ещё один
                 раздел, который надо заполнять. Поэтому он здесь, а не в
                 цепочке. */}
-            <Tooltip
+            {advanced && <Tooltip
               content="Инбокс: вставить заметки — каждая строка станет записью"
               side="bottom"
             >
@@ -237,9 +233,9 @@ export function SiteNav({
               >
                 <InboxIcon size={16} strokeWidth={1.75} aria-hidden />
               </Link>
-            </Tooltip>
-            <PersonaSwitcher />
-            <KeyboardShortcutsOverlay />
+            </Tooltip>}
+            {advanced && <PersonaSwitcher />}
+            {advanced && <KeyboardShortcutsOverlay />}
             <ThemeToggle />
           </div>
         </div>
@@ -255,16 +251,18 @@ export function SiteNav({
       <div className="border-b bg-muted/30">
         <div className="container flex h-12 items-center gap-2">
           <NavSheet
-            overview={OVERVIEW}
+            overview={overview}
             chain={chain}
             groups={groups}
-            offerToggle={offerToggle}
+            offerToggle
+            advanced={advanced}
+            pending={pending}
             toggleLabel={toggleLabel}
-            onToggleStage={() => choose(stage === 'basic' ? 'full' : 'basic')}
+            onToggleStage={toggleMode}
           />
 
           <nav aria-label="Разделы" className="hidden min-w-0 items-center gap-1 xl:flex">
-            <NavEntry node={OVERVIEW} pathname={pathname} />
+            <NavEntry node={overview} pathname={pathname} />
 
             <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
 
@@ -298,26 +296,16 @@ export function SiteNav({
             ))}
           </nav>
 
-          {offerToggle && (
-            <Tooltip
-              side="bottom"
-              content={
-                stage === 'basic'
-                  ? 'Показать все разделы меню'
-                  : 'Прячет пустые разделы меню; ничего не удаляется, раздел вернётся с первой записью'
-              }
-            >
-              <button
-                type="button"
-                onClick={() => choose(stage === 'basic' ? 'full' : 'basic')}
-                aria-label={toggleLabel}
-                className="ml-auto hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:bg-accent hover:text-foreground xl:flex"
-              >
-                <LayoutGrid size={14} strokeWidth={1.75} aria-hidden />
-                <span>{toggleLabel}</span>
-              </button>
-            </Tooltip>
-          )}
+          <button
+            type="button"
+            onClick={toggleMode}
+            disabled={pending}
+            aria-label={toggleLabel}
+            className="ml-auto hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:bg-accent hover:text-foreground xl:flex"
+          >
+            <LayoutGrid size={14} strokeWidth={1.75} aria-hidden />
+            <span>{toggleLabel}</span>
+          </button>
         </div>
       </div>
     </header>

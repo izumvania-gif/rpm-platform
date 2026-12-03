@@ -68,6 +68,9 @@ export default async function RTBDetailPage({ params }: { params: { id: string }
               <Link href={`/features/${f.id}`} className="text-sm hover:underline">
                 {f.name}
               </Link>
+              <span className="ml-2 text-xs text-muted-foreground">
+                {f.availability === 'AVAILABLE' ? 'Доступна' : 'Доступность не проверена'}
+              </span>
             </li>
           ))}
         </ul>

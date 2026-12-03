@@ -16,13 +16,6 @@ const EXPECTED_ORDER = [OVERVIEW, ...CHAIN, ...GROUPS].flatMap((node) => [
   ...(node.children ?? []).map((child) => child.href),
 ])
 
-// Общая тестовая база может быть пустой в начале прогона, а пустая база даёт
-// свёрнутое меню. Порядок обхода — свойство полного меню, поэтому режим
-// задаётся явно, тем же ключом, что и nav-disclosure.spec.ts.
-async function fullNav(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('rpm:nav-stage', 'full'))
-}
-
 const nav = (page: Page) => page.locator('header nav')
 
 function focusedHref(page: Page) {
@@ -67,7 +60,6 @@ async function untilHydrated(step: () => Promise<void>, check: () => Promise<voi
 test('второй ряд обходится Tab в видимом порядке, подпункты сразу за родителем', async ({
   page,
 }) => {
-  await fullNav(page)
   await page.goto('/')
 
   await focusParent(page, nav(page).getByRole('link', { name: 'Обзор' }))
@@ -80,13 +72,12 @@ test('второй ряд обходится Tab в видимом порядк�
 
   // За последним подпунктом — переключатель режима меню, а не что-то из
   // подменю, оставшееся открытым.
-  expect(['Все разделы', 'Только основное']).toContain(await focusedLabel(page))
+  expect(await focusedLabel(page)).toBe('Обычный режим')
 })
 
 test('Escape закрывает подменю, возвращает фокус на родителя, Tab идёт дальше', async ({
   page,
 }) => {
-  await fullNav(page)
   await page.goto('/')
 
   const overview = nav(page).getByRole('link', { name: 'Обзор' })
@@ -107,7 +98,6 @@ test('Escape закрывает подменю, возвращает фокус 
 test('стрелка вниз на родителе открывает подменю и ставит фокус на первый подпункт', async ({
   page,
 }) => {
-  await fullNav(page)
   await page.goto('/')
 
   const knowledge = nav(page).getByRole('link', { name: 'База знаний' })

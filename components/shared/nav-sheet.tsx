@@ -26,6 +26,8 @@ export function NavSheet({
   chain,
   groups,
   offerToggle,
+  advanced,
+  pending,
   toggleLabel,
   onToggleStage,
 }: {
@@ -33,6 +35,8 @@ export function NavSheet({
   chain: NavNode[]
   groups: NavNode[]
   offerToggle: boolean
+  advanced: boolean
+  pending: boolean
   toggleLabel: string
   onToggleStage: () => void
 }) {
@@ -148,7 +152,7 @@ export function NavSheet({
         >
           {/* Поиск и инбокс ниже `sm` из шапки скрыты — здесь они есть всегда,
               иначе на телефоне попасть внутрь данных было бы нечем. */}
-          <form action="/search" method="get" className="p-2 sm:hidden">
+          {advanced && <><form action="/search" method="get" className="p-2 sm:hidden">
             <input
               type="search"
               name="q"
@@ -163,16 +167,17 @@ export function NavSheet({
           >
             <InboxIcon size={15} strokeWidth={1.75} aria-hidden />
             Инбокс
-          </Link>
+          </Link></>}
 
           <div className="border-t sm:border-t-0">{section('Обзор', [overview], false)}</div>
-          <div className="border-t">{section('Цепочка дискавери', chain, true)}</div>
+          <div className="border-t">{section(advanced ? 'Цепочка дискавери' : 'Рабочие разделы', chain, advanced)}</div>
           {groups.length > 0 && <div className="border-t">{section('Разделы', groups, false)}</div>}
 
           {offerToggle && (
             <div className="border-t p-1">
               <button
                 type="button"
+                disabled={pending}
                 onClick={() => {
                   onToggleStage()
                   closeToButton()

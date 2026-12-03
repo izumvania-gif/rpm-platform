@@ -6,7 +6,7 @@ import { SiteNav } from '@/components/shared/site-nav'
 import { KeyboardShortcuts } from '@/components/shared/keyboard-shortcuts'
 import { QuickCapture } from '@/components/shared/quick-capture'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { getNavStage } from '@/lib/nav-stage'
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import { getProductContext, type ActiveProduct } from '@/lib/product-context.server'
 import { getCurrentUserId } from '@/lib/current-user'
 
@@ -58,12 +58,7 @@ const THEME_INIT_SCRIPT = `
 `
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Progressive disclosure of the nav (plans/2.0-product-leap-plan.md, C1).
-  // Derived per render rather than cached: it is a handful of parallel indexed
-  // existence checks, and the answer must be current the moment a user creates
-  // their first record outside the base chain — a stale "basic" would hide a
-  // section they just filled.
-  const autoStage = await getNavStage(getCurrentUserId())
+  const advanced = isAdvancedWorkspace()
   // Активный продукт (фаза 5 редизайна 2.1) — читается здесь, потому что
   // переключатель живёт в шапке, а шапка в корневом layout. Тот же try/catch,
   // что и у getNavStage: исключение в корневом layout кладёт сразу все
@@ -99,12 +94,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             задержка и «быстрый повтор» между соседними подсказками общие. */}
         <TooltipProvider>
           <SiteNav
-            autoStage={autoStage}
+            advanced={advanced}
             products={productContext.products}
             activeProductId={productContext.activeProductId}
           />
-          <KeyboardShortcuts />
-          <QuickCapture />
+          {advanced && <KeyboardShortcuts />}
+          {advanced && <QuickCapture />}
           {/* One wrapper here rather than an id on all 73 page-level <main>
               elements: the target only has to exist once, and this cannot drift
               out of sync when a new page is added. tabIndex={-1} is required —

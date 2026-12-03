@@ -16,6 +16,8 @@ import { gapsQueuePath } from '@/lib/gap-tasks'
 import { jtbdJobTypeLabels, jtbdJobTypeOrder } from '@/lib/jtbd-job-types'
 import { isStale } from '@/lib/utils'
 import { hypothesisKeyPhrase, insightKeyPhrase, jtbdKeyPhrase } from '@/lib/key-phrase'
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
+import { hypothesisStatusLabels } from '@/lib/labels'
 import { recordTitle } from '@/lib/record-title'
 
 // Заголовок вкладки — имя записи (фаза 15). Один лёгкий запрос по нужному
@@ -33,13 +35,21 @@ export default async function JtbdDetailPage({
   params: { id: string }
   searchParams: { from?: string; productId?: string }
 }) {
+  const advanced = isAdvancedWorkspace()
+  const userId = getCurrentUserId()
   const jtbd = await prisma.jTBD.findFirst({
-    where: { id: params.id, userId: getCurrentUserId() },
+    where: { id: params.id, userId },
     include: {
       product: true,
-      segments: true,
+      segments: { where: { userId } },
       research: true,
-      hypotheses: true,
+      hypotheses: {
+        where: { userId },
+        include: {
+          _count: { select: { insights: true } },
+          features: { include: { rtbs: true } },
+        },
+      },
       // rtbs comes along for the chain ribbon's last slot — the RTBs that
       // ultimately rest on this job, one join further than the page itself
       // needs.
@@ -54,6 +64,21 @@ export default async function JtbdDetailPage({
   if (!jtbd) notFound()
 
   const activeProductId = await getActiveProductId(getCurrentUserId())
+
+  const segments = jtbd.segments.filter((segment) => segment.productId === jtbd.productId)
+  const hypotheses = jtbd.hypotheses.filter((hypothesis) => hypothesis.productId === jtbd.productId)
+  const promiseIds = new Set(
+    [...jtbd.features, ...hypotheses.flatMap((h) => h.features)]
+      .filter((f) => f.productId === jtbd.productId && f.userId === userId)
+      .flatMap((f) => f.rtbs)
+      .filter((r) => r.productId === jtbd.productId && r.userId === userId)
+      .map((r) => r.id)
+  )
+  const promises = advanced || !promiseIds.size ? [] : await prisma.rTB.findMany({
+    where: { id: { in: Array.from(promiseIds) }, productId: jtbd.productId, userId },
+    orderBy: { updatedAt: 'desc' },
+    include: { features: { where: { productId: jtbd.productId, userId } } },
+  })
 
   const chainRtbs = Array.from(
     new Map(jtbd.features.flatMap((f) => f.rtbs).map((rtb) => [rtb.id, rtb])).values()
@@ -73,7 +98,7 @@ export default async function JtbdDetailPage({
       activeProductId={activeProductId}
       href={`/jtbd/${jtbd.id}`}
       moduleHref="/jtbd"
-      moduleLabel="JTBD"
+      moduleLabel={advanced ? "JTBD" : "Джобы"}
       kind="JTBD"
       plainTitle={jtbd.title}
       recordId={jtbd.id}
@@ -92,12 +117,12 @@ export default async function JtbdDetailPage({
           action={updateJtbdField.bind(null, jtbd.id, 'title')}
         />
       }
-      ribbon={
+      ribbon={advanced ? (
         <ChainRibbon
           stages={[
             {
               title: 'Сегмент',
-              items: jtbd.segments.map((s) => ({ label: s.name, href: `/segments/${s.id}` })),
+              items: segments.map((s) => ({ label: s.name, href: `/segments/${s.id}` })),
               emptyLabel: 'не привязан',
               gap: { kind: 'jtbd-segment', anchorId: jtbd.id, productId: jtbd.product.id },
             },
@@ -115,7 +140,7 @@ export default async function JtbdDetailPage({
             },
             {
               title: 'Гипотеза',
-              items: jtbd.hypotheses.map((h) => ({
+              items: hypotheses.map((h) => ({
                 label: hypothesisKeyPhrase(h.statement),
                 fullLabel: h.statement,
                 href: `/hypotheses/${h.id}`,
@@ -137,7 +162,7 @@ export default async function JtbdDetailPage({
             },
           ]}
         />
-      }
+      ) : undefined}
       contextLink={
         backToGraphHref ? (
           <Link href={backToGraphHref} className="text-sm text-muted-foreground hover:underline">
@@ -202,14 +227,14 @@ export default async function JtbdDetailPage({
           )}
         </>
       }
-      tags={
+      tags={advanced ? (
         <InlineEditableField
           value={jtbd.tags.join(', ')}
           action={updateJtbdField.bind(null, jtbd.id, 'tags')}
           placeholder="+ добавить теги"
           display="tags"
         />
-      }
+      ) : undefined}
       description={
         <InlineEditableField
           value={jtbd.description ?? ''}
@@ -218,17 +243,22 @@ export default async function JtbdDetailPage({
           action={updateJtbdField.bind(null, jtbd.id, 'description')}
         />
       }
-      blockers={recordBlockers({
+      blockers={advanced ? recordBlockers({
         kind: 'jtbd',
         id: jtbd.id,
         productId: jtbd.productId,
         confirmed: jtbd.confirmed,
         hasResearch: Boolean(jtbd.researchId),
-      })}
+      }) : []}
     >
+      {!advanced && <RecordSection title="Сегменты" count={segments.length} empty="Сегмент пока не выбран.">
+        <ul className="space-y-2">
+          {segments.map((s) => <li key={s.id}><Link className="text-sm hover:underline" href={`/segments/${s.id}`}>{s.name}</Link></li>)}
+        </ul>
+      </RecordSection>}
       <RecordSection
         title="Гипотезы"
-        count={jtbd.hypotheses.length}
+        count={hypotheses.length}
         action={
           <Link
             href={`/hypotheses/new?productId=${jtbd.product.id}&jtbdId=${jtbd.id}`}
@@ -240,17 +270,35 @@ export default async function JtbdDetailPage({
         empty="Ни одной гипотезы не заведено."
       >
         <ul className="space-y-2">
-          {jtbd.hypotheses.map((h) => (
+          {hypotheses.map((h) => (
             <li key={h.id}>
               <Link href={`/hypotheses/${h.id}`} className="text-sm hover:underline">
                 {h.statement}
               </Link>
+              {!advanced && <p className="text-xs text-muted-foreground">{hypothesisStatusLabels[h.status]} · свидетельств: {h._count.insights}</p>}
             </li>
           ))}
         </ul>
       </RecordSection>
 
-      <RecordSection
+      {!advanced && <RecordSection title="Обещания" count={promises.length} empty="Связанных обещаний пока нет.">
+        <ul className="space-y-3">
+          {promises.map((promise) => <li key={promise.id}>
+            <Link href={`/marketing/${promise.id}`} className="text-sm hover:underline">{promise.statement}</Link>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer">Связанные фичи</summary>
+              <ul className="mt-1 space-y-1">
+                {promise.features.map((feature) => <li key={feature.id}>
+                  <Link href={`/features/${feature.id}`} className="hover:underline">{feature.name}</Link>
+                  {' · '}{feature.availability === 'AVAILABLE' ? 'Доступна' : 'Доступность не проверена'}
+                </li>)}
+              </ul>
+            </details>
+          </li>)}
+        </ul>
+      </RecordSection>}
+
+      {advanced && <RecordSection
         title="Фичи, которые закрывают"
         count={jtbd.features.length}
         empty="Ни одной фичи не привязано."
@@ -264,10 +312,10 @@ export default async function JtbdDetailPage({
             </li>
           ))}
         </ul>
-      </RecordSection>
+      </RecordSection>}
 
       <RecordSection
-        title="Инсайты"
+        title={advanced ? "Инсайты" : "Свидетельства"}
         count={jtbd.insights.length}
         action={
           <Link
@@ -277,7 +325,7 @@ export default async function JtbdDetailPage({
             Добавить инсайт
           </Link>
         }
-        empty="Ни одного инсайта не привязано — на чём основана эта задача, пока не записано."
+        empty="Свидетельств пока нет."
       >
         <ul className="space-y-2">
           {jtbd.insights.map((insight) => (

@@ -1,3 +1,5 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
+import { ProductDecisions } from '@/components/products/product-decisions'
 import Link from 'next/link'
 import { ArrowUpRight, Star } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
@@ -56,6 +58,7 @@ export default async function Home({
   // одним сегментом. Списки при этом уже фильтровались по активному, так что
   // один экран давал два ответа на «где я». «По всем продуктам» — это CPO.
   const activeProductId = await getActiveProductId(userId)
+  if (!isAdvancedWorkspace()) return <ProductDecisions productId={activeProductId} />
   const scope = activeProductId ?? undefined
   const allFeeds = searchParams.feeds === 'all'
   const feedScope = allFeeds ? undefined : scope

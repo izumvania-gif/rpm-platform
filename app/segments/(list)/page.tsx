@@ -1,3 +1,4 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -46,7 +47,7 @@ export default async function SegmentsPage({ searchParams }: { searchParams: { s
         <SectionHeading
           level={1}
           title="Сегменты"
-          description={moduleByHref['/segments'].description}
+          description={isAdvancedWorkspace() ? moduleByHref['/segments'].description : undefined}
         />
         <div className="flex flex-wrap gap-2">
           <Tooltip content="Строки — сегменты, столбцы — категории задач, в ячейке — подтверждено / всего">

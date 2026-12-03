@@ -52,3 +52,18 @@ test('shows a product with its public summary and owner, and only public roadmap
   await expect(page.getByText(publicItemTitle)).toBeVisible()
   await expect(page.getByText(internalItemTitle)).toHaveCount(0)
 })
+
+test('keeps the internal description private when there is no public summary', async ({ page }) => {
+  const name = uniqueName('Product without public summary')
+  const description = uniqueName('Internal description')
+  const productUrl = await createProductViaUI(page, name)
+
+  await page.goto(`${productUrl}/edit`)
+  await page.getByLabel('Описание', { exact: true }).fill(description)
+  await page.getByRole('button', { name: 'Сохранить' }).click()
+  await page.waitForURL(new RegExp(`/products/${productUrl.split('/').pop()}$`))
+
+  await page.goto('/public')
+  await expect(page.getByText(name, { exact: true })).toBeVisible()
+  await expect(page.getByText(description, { exact: true })).toHaveCount(0)
+})

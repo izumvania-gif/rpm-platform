@@ -27,7 +27,6 @@ export default async function PublicDashboardPage() {
         name: true,
         stage: true,
         publicSummary: true,
-        description: true,
         owner: { select: { name: true, role: true } },
       },
     }),
@@ -74,9 +73,7 @@ export default async function PublicDashboardPage() {
         ) : (
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             {products.map((product) => {
-              const summary =
-                product.publicSummary?.trim() ||
-                (product.description ? product.description.slice(0, 200) : null)
+              const summary = product.publicSummary?.trim()
               return (
                 <div key={product.id} className="rounded-md border p-4">
                   <div className="flex flex-wrap items-center gap-2">

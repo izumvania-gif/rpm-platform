@@ -3,7 +3,7 @@ import { draft, type ImportItem } from './schema'
 
 export const discoveryKinds: ImportItem['kind'][] = ['segment', 'buyer', 'job']
 export const stages = [
-  'product', 'segments', 'jobs', 'hypotheses', 'features', 'claims', 'roadmap', 'competitors', 'materials', 'review',
+  'product', 'segments', 'jobs', 'hypotheses', 'features', 'claims', 'roadmap', 'competitors', 'materials', 'links', 'review',
 ] as const
 export const progressSchema = z.object({
   data: draft.extend({ name: z.string().max(200) }),

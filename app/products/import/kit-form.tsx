@@ -11,6 +11,7 @@ import { planKit, splitFirst, type Section } from '@/lib/import-kit/queue'
 import { salesKitSections } from '@/lib/import-kit/text'
 import { CompetitorWebCheck } from '@/components/shared/competitor-web-check'
 import type { WebEvidence } from '@/lib/competitor-check/schema'
+import { KitGraph } from './kit-graph'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -30,6 +31,7 @@ const steps: Record<Stage, { title: string; kinds: ImportItem['kind'][] }> = {
   roadmap: { title: 'Планы развития', kinds: ['roadmap'] },
   competitors: { title: 'Конкуренты и альтернативы', kinds: ['competitor', 'alternative'] },
   materials: { title: 'Материалы для продаж', kinds: ['material'] },
+  links: { title: 'Проверить связи', kinds: [] },
   review: { title: 'Проверка и сохранение', kinds: [] },
 }
 
@@ -46,6 +48,7 @@ function selectedPlan(source: Source, indexes: number[]) {
 
 export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: boolean; savedDrafts: SavedDraft[]; webCheckEnabled: boolean }) {
   const router = useRouter()
+  const [undo, setUndo] = useState<{ data: ImportProgress['data']; name: string } | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [existing, setExisting] = useState<{ id: string; name: string } | null>(null)
   const [selected, setSelected] = useState<number[]>([])
@@ -163,6 +166,7 @@ export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: bo
 
   function move(stage: Stage) {
     if (!checkpoint || !progress) return
+    setUndo(null)
     void run(async () => {
       if (stage === 'features' && progress.phase === 'discovery') {
         if (!source) throw Error('Выберите исходный файл, чтобы продолжить разбор.')
@@ -178,6 +182,7 @@ export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: bo
   }
 
   function revise(update: Partial<ImportProgress['data']>) {
+    setUndo(null)
     if (checkpoint && progress) setCheckpoint({ ...checkpoint, progress: { ...progress, data: { ...progress.data, ...update } } })
   }
 
@@ -201,6 +206,7 @@ export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: bo
       if (prior.kind !== 'job' || normalizeName(prior.name) !== normalizeName(row.job)) return [row]
       return keepLinks ? [{ ...row, job: name }] : []
     }) })
+    if (!patch) setUndo({ data: draft, name: prior.name })
   }
 
   async function acceptWebEvidence(index: number, evidence: WebEvidence) {
@@ -287,54 +293,81 @@ export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: bo
       {running && <Button variant="outline" onClick={() => { pause.current = true; setMessage('Пауза после текущего фрагмента.') }}>Пауза после фрагмента</Button>}
     </div>}
     <p role="status">{message}</p>
-    {checkpoint && progress && draft && !pending && <fieldset disabled={busy} className="space-y-4">
-      <h2 className="text-xl font-semibold">{steps[progress.stage].title}</h2>
+    {checkpoint && progress && draft && !pending && <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <div>
+        <p className="text-xs text-muted-foreground">Шаг {step + 1} из {stages.length}</p>
+        <h2 className="text-xl font-semibold">{steps[progress.stage].title}</h2>
+      </div>
       {progress.stage === 'product' && <>
         <label className="block">Название продукта<Input maxLength={200} value={draft.name} onChange={e => revise({ name: e.target.value })} /></label>
         <label className="block">Описание продукта<Textarea maxLength={2000} value={draft.description} onChange={e => revise({ description: e.target.value })} /></label>
       </>}
-      {draft.items.map((row, index) => steps[progress.stage].kinds.includes(row.kind) && <div key={index} className="space-y-2 rounded-md border p-3">
-        <label>Тип записи <select value={row.kind} onChange={e => changeItem(index, { kind: e.target.value as ImportItem['kind'] })}>
-          {steps[progress.stage].kinds.map(kind => <option key={kind} value={kind}>{labels[kind]}</option>)}
-        </select></label>
-        <Input aria-label="Название записи" maxLength={300} value={row.name} onChange={e => changeItem(index, { name: e.target.value })} />
-        <Textarea aria-label="Описание записи" maxLength={1200} value={row.description} onChange={e => changeItem(index, { description: e.target.value })} />
-        <details><summary>Цитата · {row.source}</summary><blockquote>{row.quote}</blockquote></details>
-        {(['segment', 'job'].includes(row.kind)) && <p className="text-sm text-muted-foreground">
-          {row.origin === 'explicit' ? 'Прямо указано в документе' : row.origin === 'inferred' ? 'Вывод ИИ из цитаты' : 'Проверьте формулировку по цитате'}
-        </p>}
-        {row.kind === 'claim' && <p className="text-sm text-muted-foreground">{basis[row.claimBasis ?? 'unknown']}</p>}
-        {row.kind === 'competitor' && <CompetitorWebCheck key={row.name} name={row.name}
-          enabled={webCheckEnabled} saved={row.webEvidence} onAccept={evidence => acceptWebEvidence(index, evidence)} />}
-        {row.links.length > 0 && <p className="text-sm">Связи: {row.links.join(', ')}</p>}
-        <Button type="button" variant="outline" onClick={() => changeItem(index, null)}>Исключить</Button>
-      </div>)}
+      {draft.items.some(row => steps[progress.stage].kinds.includes(row.kind)) && <ul className="divide-y rounded-md border">
+        {draft.items.map((row, index) => steps[progress.stage].kinds.includes(row.kind) && (
+          <li key={index + ':' + row.source + ':' + row.quote} className="flex items-start gap-2 p-3">
+            <details className="min-w-0 flex-1">
+              <summary className="cursor-pointer break-words text-sm font-medium">
+                {row.name || 'Без названия'}
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  {row.origin === 'inferred' ? 'Вывод ИИ' : row.origin === 'explicit' ? 'Из документа' : labels[row.kind]}
+                </span>
+              </summary>
+              <div className="mt-3 space-y-3">
+                {steps[progress.stage].kinds.length > 1 && <label className="text-sm">Тип записи <select
+                  className="rounded border bg-background px-2 py-1" value={row.kind}
+                  onChange={event => changeItem(index, { kind: event.target.value as ImportItem['kind'] })}>
+                  {steps[progress.stage].kinds.map(kind => <option key={kind} value={kind}>{labels[kind]}</option>)}
+                </select></label>}
+                <Input aria-label="Название записи" maxLength={300} value={row.name} onChange={event => changeItem(index, { name: event.target.value })} />
+                <Textarea aria-label="Описание записи" maxLength={1200} value={row.description} onChange={event => changeItem(index, { description: event.target.value })} />
+                <div className="border-l pl-3 text-sm text-muted-foreground">
+                  <p>{row.source}</p><blockquote>«{row.quote}»</blockquote>
+                </div>
+                {row.kind === 'claim' && <p className="text-sm text-muted-foreground">{basis[row.claimBasis ?? 'unknown']}</p>}
+                {row.kind === 'competitor' && <CompetitorWebCheck key={row.name} name={row.name}
+                  enabled={webCheckEnabled} saved={row.webEvidence} onAccept={evidence => acceptWebEvidence(index, evidence)} />}
+                {row.links.length > 0 && <p className="text-sm">Связи: {row.links.join(', ')}</p>}
+              </div>
+            </details>
+            <Button type="button" variant="ghost" size="sm" onClick={() => changeItem(index, null)}
+              aria-label={'Исключить ' + row.name}>Исключить</Button>
+          </li>
+        ))}
+      </ul>}
+      {undo && <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+        <span>Исключено: {undo.name}</span>
+        <Button type="button" size="sm" variant="ghost" onClick={() => revise(undo.data)}>Отменить</Button>
+      </div>}
+      {progress.stage === 'links' && <KitGraph items={draft.items} hypotheses={draft.hypotheses ?? []}
+        enabled={enabled} onLinks={items => revise({ items })} onHypotheses={hypotheses => revise({ hypotheses })} />}
       {progress.stage === 'hypotheses' && <>
-        <p className="text-sm text-muted-foreground">ИИ предлагает гипотезы по согласованным джобам. Они сохраняются со статусом «Черновик».</p>
+        <p className="text-sm text-muted-foreground">Гипотезы сохранятся как черновики.</p>
         {!jobs.length && <p>Нет согласованных джоб.</p>}
         {jobs.map(job => <section key={job.name} className="space-y-3 rounded-md border p-3">
           <h3 className="font-medium">{job.name}</h3>
           <Button type="button" variant="outline" disabled={!enabled} onClick={() => suggest(job)}>Предложить гипотезы</Button>
-          {(draft.hypotheses ?? []).map((row, index, all) => row.job === job.name && <div className="space-y-2 border-t pt-2" key={index}>
+          {(draft.hypotheses ?? []).map((row, index, all) => row.job === job.name && <details className="space-y-2 border-t pt-2" key={index}>
+            <summary className="cursor-pointer text-sm">{row.statement || 'Без формулировки'}</summary>
             <label className="block">Гипотеза<Textarea maxLength={600} value={row.statement} onChange={e =>
               revise({ hypotheses: all.map((item, i) => i === index ? { ...item, statement: e.target.value } : item) })} /></label>
             <label className="block">Критерий проверки<Textarea maxLength={600} value={row.criterion} onChange={e =>
               revise({ hypotheses: all.map((item, i) => i === index ? { ...item, criterion: e.target.value } : item) })} /></label>
             <Button type="button" variant="outline" onClick={() => revise({ hypotheses: all.filter((_, i) => i !== index) })}>Исключить гипотезу</Button>
-          </div>)}
+          </details>)}
         </section>)}
       </>}
       {steps[progress.stage].kinds.length > 0 && !draft.items.some(row => steps[progress.stage].kinds.includes(row.kind)) &&
         <p>Предложений для этого шага нет.</p>}
       {progress.stage === 'review' && <>
         <p className="font-medium">{draft.name}</p>
-        <ul>{stages.filter(stage => steps[stage].kinds.length).map(stage => <li key={stage}>
-          {steps[stage].title}: {draft.items.filter(row => steps[stage].kinds.includes(row.kind)).length}
-        </li>)}<li>Гипотезы: {draft.hypotheses?.length ?? 0}</li></ul>
+        <ul className="flex flex-wrap gap-2 text-sm">{stages.filter(stage => steps[stage].kinds.length).map(stage => {
+          const count = draft.items.filter(row => steps[stage].kinds.includes(row.kind)).length
+          return count > 0 ? <li className="rounded bg-muted px-2 py-1" key={stage}>{steps[stage].title} · {count}</li> : null
+        })}{Boolean(draft.hypotheses?.length) && <li className="rounded bg-muted px-2 py-1">Гипотезы · {draft.hypotheses?.length}</li>}</ul>
       </>}
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky bottom-0 flex flex-wrap gap-2 border-t bg-background py-3">
         {step > 0 && <Button type="button" variant="outline" onClick={() => move(stages[step - 1])}>Назад</Button>}
-        <Button type="button" variant="outline" onClick={() => run(async () => {
+        <Button type="button" variant="ghost" onClick={() => run(async () => {
           await persist(progress, checkpoint.revision)
           setMessage('Черновик сохранён.')
         })}>Сохранить черновик</Button>
@@ -342,7 +375,7 @@ export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: bo
           <Button type="button" disabled={!draft.name.trim() ||
             (progress.stage === 'hypotheses' && progress.phase === 'discovery' && (!source || !enabled))}
             onClick={() => move(stages[step + 1])}>
-            {progress.stage === 'hypotheses' && progress.phase === 'discovery' ? 'Согласовать и разобрать позиционирование' : 'Согласовать и продолжить'}
+            {progress.stage === 'hypotheses' && progress.phase === 'discovery' ? 'Разобрать обещания и фичи' : 'Дальше'}
           </Button>}
       </div>
     </fieldset>}

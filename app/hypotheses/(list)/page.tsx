@@ -1,3 +1,4 @@
+import { WorkspaceListTools } from '@/components/shared/workspace-list-tools'
 import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
@@ -54,6 +55,7 @@ export default async function HypothesesPage() {
         <EmptyState moduleKey="/hypotheses" />
       ) : (
         <>
+          <WorkspaceListTools>
           <div className="flex justify-end mb-4">
             <CsvExportButton
               filename="hypotheses.csv"
@@ -66,9 +68,10 @@ export default async function HypothesesPage() {
               }))}
             />
           </div>
-          <p className="mb-4 text-xs text-muted-foreground">
+          </WorkspaceListTools>
+          {isAdvancedWorkspace() && <p className="mb-4 text-xs text-muted-foreground">
             Перетащите карточку в другую колонку, чтобы изменить статус гипотезы.
-          </p>
+          </p>}
           <HypothesisKanbanBoard hypotheses={hypotheses} />
         </>
       )}

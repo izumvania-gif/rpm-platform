@@ -1,3 +1,4 @@
+import { WorkspaceListTools } from '@/components/shared/workspace-list-tools'
 import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
@@ -69,6 +70,7 @@ export default async function JtbdPage() {
             {byCategory.size} {byCategory.size === 1 ? 'категория' : 'категорий'} · {jtbds.length}{' '}
             записей · {coverage}% подтверждено исследованиями
           </p>
+          <WorkspaceListTools>
           <div className="flex flex-wrap gap-2">
             <Tooltip content="Строки — сегменты, столбцы — категории задач, в ячейке — подтверждено / всего">
               <Link
@@ -90,6 +92,7 @@ export default async function JtbdPage() {
               }))}
             />
           </div>
+          </WorkspaceListTools>
         </div>
       )}
 

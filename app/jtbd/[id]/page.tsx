@@ -178,7 +178,7 @@ export default async function JtbdDetailPage({
       }
       meta={
         <>
-          <InlineEditableField
+          {advanced && <><InlineEditableField
             value={jtbd.jobType}
             type="select"
             options={jtbdJobTypeOrder.map((type) => ({
@@ -193,14 +193,14 @@ export default async function JtbdDetailPage({
             action={updateJtbdField.bind(null, jtbd.id, 'category')}
             display="badge"
             badgeVariant="outline"
-          />
+          /></>}
           {jtbd.confirmed ? (
             <Tooltip content="Отмечено вручную или пикером; должно опираться на привязанное исследование">
               <span tabIndex={0} className="inline-flex rounded-full">
                 <Badge variant="green">Подтверждён</Badge>
               </span>
             </Tooltip>
-          ) : (
+          ) : advanced ? (
             // На месте бейджа — действие, которое его ставит (фаза 25 плана
             // 2.4): выбрать исследование и подтвердить, не уходя в форму. Блок
             // «Что мешает» ниже ведёт сюда якорем и открывает пикер.
@@ -211,8 +211,8 @@ export default async function JtbdDetailPage({
               currentResearchId={jtbd.researchId}
               fullFormHref={`/jtbd/${jtbd.id}/edit`}
             />
-          )}
-          {isStale(jtbd.updatedAt) && (
+          ) : <Badge variant="outline">Требует подтверждения</Badge>}
+          {advanced && isStale(jtbd.updatedAt) && (
             <Badge variant="outline" className="text-muted-foreground">
               Давно не проверялось
             </Badge>
@@ -318,12 +318,17 @@ export default async function JtbdDetailPage({
         title={advanced ? "Инсайты" : "Свидетельства"}
         count={jtbd.insights.length}
         action={
+          <div className="flex flex-wrap gap-2">
+          {!advanced && !jtbd.confirmed && <ConfirmWithResearch
+            jtbdId={jtbd.id} productId={jtbd.product.id} currentResearchId={jtbd.researchId}
+            fullFormHref={`/jtbd/${jtbd.id}/edit`} />}
           <Link
             href={`/insights/new?productId=${jtbd.product.id}&jtbdId=${jtbd.id}&from=/jtbd/${jtbd.id}`}
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
-            Добавить инсайт
+            {advanced ? 'Добавить инсайт' : 'Добавить свидетельство'}
           </Link>
+          </div>
         }
         empty={advanced ? 'Ни одного инсайта не привязано — на чём основана эта задача, пока не записано.' : 'Свидетельств пока нет.'}
       >

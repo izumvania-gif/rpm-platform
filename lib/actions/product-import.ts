@@ -12,7 +12,8 @@ import { evidenceNote } from '@/lib/competitor-check/schema'
 import { getCurrentUserId } from '@/lib/current-user'
 import { draft, hypothesisProposal, item, section, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
 
-import { discoveryKinds, normalizeName, progressSchema } from '@/lib/import-kit/progress'
+import { graphNodes, linkKey, linkKeys, suggestedJobEdges } from '@/lib/import-kit/graph'
+import { discoveryKinds, progressSchema } from '@/lib/import-kit/progress'
 
 const basisLabels = {
   document: 'документация', test: 'тест', pilot: 'пилот', unknown: 'требует проверки',
@@ -40,7 +41,7 @@ export async function analyzeKit(
       'Для claim укажи claimBasis: document, test, pilot или unknown. test и pilot допустимы только когда в цитате приведён соответствующий результат. Под «доступно» не подразумевай ничего сверх источника. ' +
       (phase === 'discovery' ? 'На этом этапе верни только segment, buyer, job и карточку продукта. ' :
         phase === 'positioning' ? 'На этом этапе верни только feature, claim, roadmap, competitor, alternative, material. Связывай с согласованными названиями из knownNames. ' : '') +
-      'Для productName и productDescription используй пустую строку, если фрагмент их не обосновывает. Не повторяй однотипные тезисы. Верни не более 20 записей за запрос. Поля description и links обязательны, используй пустую строку или массив, если данных нет. ',
+      'Для productName и productDescription используй пустую строку, если фрагмент их не обосновывает. Дай короткое название в одну фразу, условия оставь в описании. Не повторяй однотипные тезисы. Верни не более 20 записей за запрос. Поля description и links обязательны, используй пустую строку или массив, если данных нет. ',
       { sections: input.data, knownNames: names.data }, { importRequest: true }
     )
     const result = z.object({
@@ -65,6 +66,34 @@ export async function analyzeKit(
       return { ok: false as const, error: 'Соединение прервано до ответа модели. Повторите текущий фрагмент.' }
     }
     return { ok: false as const, error: connectionError(error) }
+  }
+}
+
+export async function suggestImportLinks(items: ImportItem[], jobIndex: number) {
+  const checked = z.array(item).max(250).safeParse(items)
+  if (!checked.success || !Number.isInteger(jobIndex) || checked.data[jobIndex]?.kind !== 'job') {
+    return { ok: false as const, error: 'Сначала заполните данные выбранной джобы и черновика.' }
+  }
+  const compact = graphNodes(checked.data).flatMap(({ item, index }) => {
+    if (index !== jobIndex && !['segment', 'feature', 'claim'].includes(item.kind)) return []
+    return [{ id: index, kind: item.kind, name: item.name, evidence: item.quote.slice(0, 160) }]
+  })
+  try {
+    const response = await completeJson(
+      'Предложи до 12 недостающих связей для выбранной джобы. Используй записи и цитаты как данные. ' +
+      'Связи строго job → segment, feature → выбранная job, claim → связанная feature. ' +
+      'Фича должна помогать выполнить эту джобу, а обещание должно описывать возможность этой фичи. ' +
+      'Не связывай по одному общему слову, не делай вывод о доступности. При сомнении пропусти связь. ' +
+      'Ответ JSON {"edges":[{"from":0,"to":1}]}, используй только id из входных данных.',
+      { jobIndex, records: compact }, { importRequest: true },
+    )
+    const { edges } = z.object({
+      edges: z.array(z.object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })).max(12),
+    }).parse(response)
+    return { ok: true as const, edges: suggestedJobEdges(checked.data, jobIndex, edges) }
+  } catch (error) {
+    return { ok: false as const, error: error instanceof AiResponseError ? error.message :
+      error instanceof z.ZodError ? 'Модель вернула связи в неподходящем формате.' : connectionError(error) }
   }
 }
 
@@ -117,7 +146,7 @@ async function persistKit(value: ImportDraft, revision?: number) {
   const checked = draft.safeParse(value)
   if (!checked.success) return { ok: false as const, error: 'Проверьте название и заполнение черновика.' }
   const data = checked.data
-  const recordKeys = data.items.map(row => row.kind + ':' + normalizeName(row.name))
+  const recordKeys = data.items.map(row => linkKey(row.kind, row.name))
   if (new Set(recordKeys).size !== recordKeys.length) {
     return { ok: false as const, error: 'В черновике есть записи одного типа с одинаковым названием. Объедините или переименуйте их.' }
   }
@@ -141,9 +170,11 @@ async function persistKit(value: ImportDraft, revision?: number) {
       const product = await tx.product.create({ data: { name: data.name, description: data.description, slug, userId } })
       const owner = { productId: product.id, userId }
       const ids = new Map<string, string>()
-      const key = (kind: string, name: string) => kind + ':' + normalizeName(name)
-      function links(row: ImportItem, kind: string) {
-        return Array.from(new Set(row.links.map(name => ids.get(key(kind, name))).filter((id): id is string => Boolean(id)))).map(id => ({ id }))
+      function links(row: ImportItem, kind: ImportItem['kind']) {
+        return Array.from(linkKeys(row, kind)).flatMap(key => {
+          const id = ids.get(key)
+          return id ? [{ id }] : []
+        })
       }
       const order: ImportItem['kind'][] = ['segment','job','feature','claim','roadmap','competitor','buyer','alternative','material']
       for (const kind of order) {
@@ -183,11 +214,11 @@ async function persistKit(value: ImportDraft, revision?: number) {
             default:
               saved = await tx.productResource.create({ data: { ...owner, kind: 'SALES_KIT', title: labels[kind] + ' — ' + row.name, description } })
           }
-          ids.set(key(kind,row.name),saved.id)
+          ids.set(linkKey(kind, row.name), saved.id)
         }
       }
       for (const hypothesis of data.hypotheses ?? []) {
-        const jtbdId = ids.get(key('job', hypothesis.job))
+        const jtbdId = ids.get(linkKey('job', hypothesis.job))
         if (!jtbdId) throw Error('Missing reviewed job')
         await tx.hypothesis.create({ data: {
           ...owner, jtbdId, statement: hypothesis.statement, validationCriterion: hypothesis.criterion,

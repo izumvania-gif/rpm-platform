@@ -6,7 +6,7 @@ import { getCurrentUserId } from '@/lib/current-user'
 import { prisma } from '@/lib/prisma'
 import { getActiveProductId } from '@/lib/product-context.server'
 
-type Decision = { id: string; label: string; href: string; action: string }
+type Decision = { id: string; label: string; href: string }
 
 function DecisionList({ title, items, empty }: { title: string; items: Decision[]; empty: string }) {
   return (
@@ -14,11 +14,10 @@ function DecisionList({ title, items, empty }: { title: string; items: Decision[
       <h2 className="font-semibold">{title}</h2>
       {items.length ? (
         <ul className="mt-2 divide-y">
-          {items.map(({ id, label, href, action }) => (
+          {items.map(({ id, label, href }) => (
             <li key={id}>
               <Link href={href} className="block rounded py-3 text-sm hover:underline">
                 <span className="line-clamp-2">{label}</span>
-                <span className="mt-1 block text-xs font-medium text-primary">{action}</span>
               </Link>
             </li>
           ))}
@@ -83,11 +82,11 @@ export async function ProductDecisions({ productId, activate = false }: { produc
       </details>}
       <div className="grid gap-4 lg:grid-cols-3">
         <DecisionList title="Джобы без гипотез" empty="Нет джоб без гипотез."
-          items={jobs.map(({ id, title }) => ({ id, label: title, href: '/jtbd/' + id, action: 'Сформулировать гипотезу' }))} />
+          items={jobs.map(({ id, title }) => ({ id, label: title, href: '/jtbd/' + id }))} />
         <DecisionList title="Новые свидетельства за 7 дней" empty="Новых свидетельств пока нет."
-          items={hypotheses.map(({ id, statement }) => ({ id, label: statement, href: '/hypotheses/' + id, action: 'Проверить гипотезу' }))} />
+          items={hypotheses.map(({ id, statement }) => ({ id, label: statement, href: '/hypotheses/' + id }))} />
         <DecisionList title="Обещания без полного обоснования" empty="Таких обещаний пока нет."
-          items={promises.map(({ id, statement }) => ({ id, label: statement, href: '/marketing/' + id, action: 'Проверить связанные фичи' }))} />
+          items={promises.map(({ id, statement }) => ({ id, label: statement, href: '/marketing/' + id }))} />
       </div>
     </main>
   )

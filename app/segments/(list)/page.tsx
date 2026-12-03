@@ -1,3 +1,4 @@
+import { WorkspaceListTools } from '@/components/shared/workspace-list-tools'
 import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
@@ -66,6 +67,7 @@ export default async function SegmentsPage({ searchParams }: { searchParams: { s
         </div>
       </div>
 
+      <WorkspaceListTools>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <form method="get">
           <SortControl current={sort} options={SORT_OPTIONS} label="Сортировка" />
@@ -80,6 +82,7 @@ export default async function SegmentsPage({ searchParams }: { searchParams: { s
           }))}
         />
       </div>
+      </WorkspaceListTools>
 
       {segments.length === 0 ? (
         <EmptyState moduleKey="/segments" />

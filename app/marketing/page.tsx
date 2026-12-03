@@ -1,3 +1,4 @@
+import { WorkspaceListTools } from '@/components/shared/workspace-list-tools'
 import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
@@ -73,6 +74,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
       </p>}
 
       {rtbs.length > 0 && (
+        <WorkspaceListTools>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
           <div className="flex flex-wrap items-center gap-4">
             <form method="get">
@@ -92,6 +94,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
             }))}
           />
         </div>
+        </WorkspaceListTools>
       )}
 
       {rtbs.length === 0 ? (

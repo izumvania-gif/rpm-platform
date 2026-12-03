@@ -1,3 +1,4 @@
+import { isAdvancedWorkspace } from '@/lib/workspace-mode'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { buttonVariants } from '@/components/ui/button'
@@ -97,6 +98,15 @@ export function RecordPage({
   blockers: Blocker[]
   children?: ReactNode
 }) {
+  const advanced = isAdvancedWorkspace()
+  const editAction = <Link href={editHref} className={buttonVariants({ variant: 'outline' })}>Редактировать</Link>
+  const secondaryActions = <>
+    <PinButton pinned={pinned} action={togglePinned} />
+    <CopyLinkButton />
+    <Link href={duplicateHref} className={buttonVariants({ variant: 'outline' })}>Дублировать</Link>
+    {advanced && editAction}
+    <DeleteButton action={deleteAction} impact={{ model: deleteModel, id: recordId }} name={plainTitle} />
+  </>
   return (
     <main className="container max-w-2xl space-y-6 py-12">
       <OtherProductNotice activeProductId={activeProductId} product={product} redirectTo={href} />
@@ -123,19 +133,15 @@ export function RecordPage({
             <h1 className="text-2xl font-bold">{title}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
-            <PinButton pinned={pinned} action={togglePinned} />
-            <CopyLinkButton />
-            <Link href={duplicateHref} className={buttonVariants({ variant: 'outline' })}>
-              Дублировать
-            </Link>
-            <Link href={editHref} className={buttonVariants({ variant: 'outline' })}>
-              Редактировать
-            </Link>
-            <DeleteButton
-              action={deleteAction}
-              impact={{ model: deleteModel, id: recordId }}
-              name={plainTitle}
-            />
+            {!advanced && editAction}
+            {advanced ? secondaryActions : <details className="relative">
+              <summary className="flex h-10 cursor-pointer list-none items-center rounded-md border px-3 text-sm font-medium hover:bg-accent">
+                Ещё
+              </summary>
+              <div className="absolute right-0 z-10 mt-1 flex min-w-44 flex-wrap gap-2 rounded-md border bg-background p-2 shadow-md">
+                {secondaryActions}
+              </div>
+            </details>}
           </div>
         </div>
 

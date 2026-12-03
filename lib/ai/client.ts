@@ -14,7 +14,7 @@ export function isAiConfigured() {
   return Boolean(settings.url && settings.token && settings.model)
 }
 
-export async function completeJson(instruction: string, input: object): Promise<unknown> {
+export async function completeJson(instruction: string, input: object, options?: { importRequest: boolean }): Promise<unknown> {
   const { url: AI_API_URL, token: AI_API_TOKEN, model: AI_MODEL } = getAiSettings()
   if (!AI_API_URL || !AI_API_TOKEN || !AI_MODEL) throw new AiResponseError('Настройте URL, токен и модель в разделе «Подключение ИИ».')
 
@@ -32,7 +32,7 @@ export async function completeJson(instruction: string, input: object): Promise<
       ],
       ...(process.env.AI_JSON_MODE === 'true' ? { response_format: { type: 'json_object' } } : {}),
     }),
-    signal: AbortSignal.timeout(120_000),
+    ...(options?.importRequest ? {} : { signal: AbortSignal.timeout(120_000) }),
     cache: 'no-store',
     redirect: 'error',
   })

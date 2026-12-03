@@ -32,3 +32,14 @@ it('reports a truncated response before attempting JSON parsing', async () => {
   }))))
   await expect(completeJson('Extract JSON', {})).rejects.toThrow('обрезан')
 })
+
+it('does not impose the interactive deadline on an import', async () => {
+  const fetcher = vi.fn().mockImplementation(async () => new Response(JSON.stringify({
+    choices: [{ message: { content: '{}' } }],
+  })))
+  vi.stubGlobal('fetch', fetcher)
+  await completeJson('Import', {}, { importRequest: true })
+  expect(fetcher.mock.calls[0][1].signal).toBeUndefined()
+  await completeJson('Interactive', {})
+  expect(fetcher.mock.calls[1][1].signal).toBeDefined()
+})

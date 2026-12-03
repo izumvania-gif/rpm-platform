@@ -26,7 +26,7 @@ export async function analyzeKit(sections: { title: string; text: string }[], kn
       'Различай колонки сравнительных таблиц и пометки о будущих версиях. Не создавай интервью, проверенные гипотезы и доступность. ' +
       'Связывай job с segment, feature с job, claim с feature, roadmap с feature или job. Используй имена из этой или предыдущих частей. ' +
       'Для productName и productDescription используй пустую строку, если фрагмент их не обосновывает. Не повторяй однотипные тезисы. Верни не более 20 записей за запрос. Поля description и links обязательны, используй пустую строку или массив, если данных нет. ',
-      { sections: input.data, knownNames: names.data }
+      { sections: input.data, knownNames: names.data }, { importRequest: true }
     )
     const result = z.object({
       productName: z.string().max(200), productDescription: z.string().max(2000), items: z.array(item).max(100),
@@ -41,7 +41,7 @@ export async function analyzeKit(sections: { title: string; text: string }[], kn
     }
     const failure = error as { name?: string; cause?: { code?: string } }
     if (failure?.name === 'TimeoutError' || failure?.name === 'AbortError') {
-      return { ok: false as const, error: 'Модель не закончила разбор за 120 секунд. Попробуйте более быструю модель.' }
+      return { ok: false as const, error: 'Соединение прервано до ответа модели. Повторите текущий фрагмент.' }
     }
     return { ok: false as const, error: connectionError(error) }
   }

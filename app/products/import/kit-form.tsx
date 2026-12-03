@@ -1,15 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { analyzeKit, saveKit } from '@/lib/actions/product-import'
-import { kinds, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
+import { draft as draftSchema, kinds, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
 import { salesKitSections } from '@/lib/import-kit/text'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
-type Section = { title: string; text: string }
+import { planKit, splitFirst, type Section, type Span } from '@/lib/import-kit/queue'
+import { z } from 'zod'
 type Source = { filename: string; key: string; sections: Section[] }
 
 const steps: { title: string; kinds: ImportItem['kind'][] }[] = [
@@ -24,26 +25,13 @@ const steps: { title: string; kinds: ImportItem['kind'][] }[] = [
   { title: 'Проверка и сохранение', kinds: [] },
 ]
 
-function batches(sections: Section[]) {
-  const groups: Section[][] = []
-  let current: Section[] = []
-  let length = 0
-  for (const section of sections) {
-    for (let offset = 0; offset < section.text.length; offset += 4000) {
-      const part = { ...section, text: section.text.slice(offset, offset + 4000) }
-      const size = JSON.stringify(part).length
-      if (current.length && (length + size > 7000 || current.length >= 90)) {
-        groups.push(current)
-        current = []
-        length = 0
-      }
-      current.push(part)
-      length += size + 1
-    }
-  }
-  if (current.length) groups.push(current)
-  return groups
-}
+const checkpoint = z.object({
+  todo: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])),
+  done: z.number().int().nonnegative(), skipped: z.number().int().nonnegative(),
+  data: draftSchema.extend({ name: z.string().max(200) }), step: z.number().int().min(0).max(steps.length - 1),
+})
+type Progress = z.infer<typeof checkpoint>
+const storageKey = (key: string) => 'rpm:kit:v1:' + key
 
 export function KitForm({ enabled }: { enabled: boolean }) {
   const router = useRouter()
@@ -52,7 +40,21 @@ export function KitForm({ enabled }: { enabled: boolean }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [step, setStep] = useState(0)
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const [storageWarning, setStorageWarning] = useState(false)
+  const pause = useRef(false)
+  const saved = useRef(false)
+  function persist(p: Progress) {
+    try { sessionStorage.setItem(storageKey(p.data.key), JSON.stringify(p)); setStorageWarning(false) }
+    catch { setStorageWarning(true) }
+  }
+  useEffect(() => {
+    if (draft && progress && !saved.current) persist({ ...progress, data: draft, step })
+  }, [draft, progress, step])
   async function open(file?: File) {
+    saved.current = false
+    setProgress(null)
+    setStorageWarning(false)
     setSource(null)
     setDraft(null)
     setStep(0)
@@ -66,38 +68,58 @@ export function KitForm({ enabled }: { enabled: boolean }) {
       if (!sections.length) throw Error('В файле нет читаемых разделов.')
       const digest = await crypto.subtle.digest('SHA-256', bytes)
       const key = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+      const { parts, spans } = planKit(sections)
+      let p: Progress = { todo: spans, done: 0, skipped: 0, step: 0,
+        data: { key, filename: file.name, name: '', description: '', items: [] } }
+      try {
+        const raw = sessionStorage.getItem(storageKey(key))
+        if (raw) {
+          const prior = checkpoint.parse(JSON.parse(raw))
+          if (prior.data.key !== key || prior.todo.some(([a,b], i, all) =>
+            b <= a || b > parts.length || (i > 0 && a !== all[i-1][1])) ||
+            (prior.todo.length && prior.todo[prior.todo.length-1][1] !== parts.length)) throw Error()
+          p = prior
+          setMessage('Восстановлен разбор. Готовых фрагментов: ' + p.done + '.')
+        }
+      } catch { setMessage('Не удалось восстановить сохранённый разбор. Можно начать заново.') }
+      setProgress(p)
+      if (!p.todo.length) { setDraft(p.data); setStep(p.step) }
       setSource({ filename: file.name, key, sections })
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Не удалось прочитать файл.') }
     finally { setBusy(false) }
   }
-  async function generate() {
-    if (!source) return
+  async function generate(smaller = false) {
+    if (!source || !progress || busy) return
+    let p = { ...progress, todo: smaller ? splitFirst(progress.todo) : progress.todo }
+    setProgress(p)
+    persist(p)
+    pause.current = false
     setBusy(true)
-    setDraft(null)
     try {
-      const groups = batches(source.sections)
-      const items = new Map<string, ImportItem>()
-      let name = ''
-      let description = ''
-      let skipped = 0
-      for (let i = 0; i < groups.length; i++) {
-        setMessage('Разбор фрагмента ' + (i + 1) + ' из ' + groups.length)
-        const result = await analyzeKit(groups[i], Array.from(items.values(), row => row.name))
-        if (!result.ok) throw Error('Фрагмент ' + (i + 1) + ' из ' + groups.length + ': ' + result.error)
-        name ||= result.name
-        description ||= result.description
-        skipped += result.skipped
+      const { parts } = planKit(source.sections)
+      while (p.todo.length) {
+        const [a,b]: Span = p.todo[0]
+        const label = 'Фрагмент ' + (p.done + 1) + ' из ' + (p.done + p.todo.length) + ' · ' + parts[a].title
+        setMessage(label + '. Ожидаем ответ ИИ…')
+        const result = await analyzeKit(parts.slice(a,b), p.data.items.map(row => row.name))
+        if (!result.ok) throw Error(label + ': ' + result.error)
+        const keyOf = (row: ImportItem) => row.kind + ':' + row.name.toLocaleLowerCase('ru').trim()
+        const items = new Map(p.data.items.map(row => [keyOf(row), row] as const))
         for (const row of result.items) {
-          const key = row.kind + ':' + row.name.toLocaleLowerCase('ru').trim()
-          const prior = items.get(key)
-          if (prior) prior.links = Array.from(new Set([...prior.links, ...row.links])).slice(0,12)
-          else items.set(key, row)
+          const k = keyOf(row), prior = items.get(k)
+          items.set(k, prior ? { ...prior, links: Array.from(new Set([...prior.links, ...row.links])).slice(0,12) } : row)
         }
-        if (items.size > 250) throw Error('Получено больше 250 записей. Разделите документ.')
+        if (items.size > 250) throw Error('Больше 250 записей. Для такого документа нужен отдельный импорт по частям.')
+        p = { ...p, todo: p.todo.slice(1), done: p.done + 1, skipped: p.skipped + result.skipped,
+          data: { ...p.data, name: p.data.name || result.name, description: p.data.description || result.description,
+            items: Array.from(items.values()) } }
+        persist(p)
+        setProgress(p)
+        if (pause.current && p.todo.length) { setMessage('Разбор на паузе. Готовых фрагментов: ' + p.done); return }
       }
-      setDraft({ key: source.key, filename: source.filename, name, description, items: Array.from(items.values()) })
-      setMessage('Предложений: ' + items.size + '. Пропущено без точной цитаты: ' + skipped)
-    } catch (e) { setMessage(e instanceof Error ? e.message : 'Не удалось разобрать документ.') }
+      setDraft(p.data)
+      setMessage('Предложений: ' + p.data.items.length + '. Пропущено без точной цитаты: ' + p.skipped)
+    } catch (e) { setMessage((e instanceof Error ? e.message : 'Запрос прерван.') + ' Готовых фрагментов: ' + p.done + '. Можно продолжить с текущего.') }
     finally { setBusy(false) }
   }
   function change(index: number, patch: Partial<ImportItem>) {
@@ -115,6 +137,8 @@ export function KitForm({ enabled }: { enabled: boolean }) {
     try {
       const result = await saveKit(draft)
       if (!result.ok) throw Error(result.error)
+      saved.current = true
+      try { sessionStorage.removeItem(storageKey(draft.key)) } catch { /* storage unavailable */ }
       router.push('/products/' + result.id)
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Не удалось сохранить продукт.'); setBusy(false) }
   }
@@ -126,7 +150,14 @@ export function KitForm({ enabled }: { enabled: boolean }) {
       {source.sections.map((s,i) => <details key={i}><summary>{s.title}</summary><pre className="whitespace-pre-wrap">{s.text}</pre></details>)}
     </details>}
     {!enabled && <p>Для разбора настройте корпоративный ИИ-сервис на сервере.</p>}
-    {source && !draft && <Button disabled={busy || !enabled} onClick={generate}>Отправить текст в ИИ и подготовить черновик</Button>}
+    {source && progress && !draft && <div className="space-y-2">
+      <p>Готово: {progress.done} · осталось: {progress.todo.length}. После обновления страницы выберите тот же файл в этой вкладке.</p>
+      {!busy && <Button disabled={!enabled} onClick={() => generate()}>{progress.done ? 'Продолжить разбор' : 'Отправить текст в ИИ и подготовить черновик'}</Button>}
+      {!busy && progress.todo[0] && progress.todo[0][1] - progress.todo[0][0] > 1 &&
+        <Button variant="outline" disabled={!enabled} onClick={() => generate(true)}>Разделить текущий фрагмент и продолжить</Button>}
+      {busy && <Button variant="outline" onClick={() => { pause.current = true; setMessage('Остановимся после ответа на текущий запрос.') }}>Пауза после фрагмента</Button>}
+    </div>}
+    {storageWarning && <p role="alert">Браузер не смог сохранить прогресс. Оставьте вкладку открытой до сохранения продукта.</p>}
     <p role="status">{message}</p>
     {draft && <fieldset disabled={busy} className="space-y-4">
       <p className="text-sm text-muted-foreground">Шаг {step + 1} из {steps.length}</p>

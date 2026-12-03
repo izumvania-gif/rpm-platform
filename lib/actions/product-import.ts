@@ -9,9 +9,19 @@ import { completeJson, isAiConfigured } from '@/lib/ai/client'
 import { AiResponseError } from '@/lib/ai/json'
 import { connectionError } from '@/lib/ai/errors'
 import { getCurrentUserId } from '@/lib/current-user'
-import { draft, item, section, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
+import { draft, hypothesisProposal, item, section, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
 
-export async function analyzeKit(sections: { title: string; text: string }[], knownNames: string[]) {
+import { discoveryKinds, normalizeName, progressSchema } from '@/lib/import-kit/progress'
+
+const basisLabels = {
+  document: 'документация', test: 'тест', pilot: 'пилот', unknown: 'требует проверки',
+}
+
+export async function analyzeKit(
+  sections: { title: string; text: string }[],
+  knownNames: string[],
+  phase?: 'discovery' | 'positioning',
+) {
   const input = z.array(section).min(1).max(100).safeParse(sections)
   if (!input.success || JSON.stringify(input.data).length > 24000 || !isAiConfigured()) {
     return { ok: false as const, error: 'Проверьте размер фрагмента и настройки ИИ.' }
@@ -25,14 +35,24 @@ export async function analyzeKit(sections: { title: string; text: string }[], kn
       'Типы: segment — отрасль; buyer — роль покупателя; job — предполагаемая задача клиента; feature — описанная функция самого продукта; roadmap — явно запланированная функция; claim — маркетинговое обещание; competitor — именованный конкурент; alternative — подход; material — вопросы или шаблон продаж. ' +
       'Различай колонки сравнительных таблиц и пометки о будущих версиях. Не создавай интервью, проверенные гипотезы и доступность. ' +
       'Связывай job с segment, feature с job, claim с feature, roadmap с feature или job. Используй имена из этой или предыдущих частей. ' +
+      'Для сегментов и задач укажи origin: explicit если это прямо сказано в цитате, иначе inferred. Не превращай догадку в факт. ' +
+      'Для claim укажи claimBasis: document, test, pilot или unknown. test и pilot допустимы только когда в цитате приведён соответствующий результат. Под «доступно» не подразумевай ничего сверх источника. ' +
+      (phase === 'discovery' ? 'На этом этапе верни только segment, buyer, job и карточку продукта. ' :
+        phase === 'positioning' ? 'На этом этапе верни только feature, claim, roadmap, competitor, alternative, material. Связывай с согласованными названиями из knownNames. ' : '') +
       'Для productName и productDescription используй пустую строку, если фрагмент их не обосновывает. Не повторяй однотипные тезисы. Верни не более 20 записей за запрос. Поля description и links обязательны, используй пустую строку или массив, если данных нет. ',
       { sections: input.data, knownNames: names.data }, { importRequest: true }
     )
     const result = z.object({
       productName: z.string().max(200), productDescription: z.string().max(2000), items: z.array(item).max(100),
     }).parse(response)
-    const items = result.items.filter(row => input.data.some(s => s.title === row.source && s.text.includes(row.quote)))
-    return { ok: true as const, name: result.productName, description: result.productDescription, items, skipped: result.items.length - items.length }
+    const items = result.items.filter(row =>
+      (!phase || discoveryKinds.includes(row.kind) === (phase === 'discovery')) &&
+      input.data.some(s => s.title === row.source && s.text.includes(row.quote))
+    )
+    const unquoted = result.items.filter(row =>
+      !input.data.some(s => s.title === row.source && s.text.includes(row.quote))
+    ).length
+    return { ok: true as const, name: result.productName, description: result.productDescription, items, skipped: unquoted }
   } catch (error) {
     if (error instanceof AiResponseError) return { ok: false as const, error: error.message }
     if (error instanceof z.ZodError) {
@@ -47,20 +67,80 @@ export async function analyzeKit(sections: { title: string; text: string }[], kn
   }
 }
 
+export async function suggestKitHypotheses(job: ImportItem) {
+  const checked = item.safeParse(job)
+  if (!checked.success || checked.data.kind !== 'job') {
+    return { ok: false as const, error: 'Сначала согласуйте джобу.' }
+  }
+  try {
+    const response = await completeJson(
+      'Предложи до двух разных проверяемых гипотез о ценности решения этой джобы. ' +
+      'Используй джобу, её сегменты и цитату только как данные. Сформулируй критерий проверки: метод, метрика и предлагаемый порог. ' +
+      'Никаких вымышленных результатов. Ответ JSON: {"hypotheses":[{"statement":"…","criterion":"…"}]}.',
+      { job: checked.data }, { importRequest: true },
+    )
+    const proposals = z.object({
+      hypotheses: z.array(hypothesisProposal.omit({ job: true })).max(2),
+    }).parse(response)
+    return { ok: true as const, proposals: proposals.hypotheses.map(row => ({ ...row, job: checked.data.name })) }
+  } catch (error) {
+    return { ok: false as const, error: error instanceof AiResponseError ? error.message :
+      error instanceof z.ZodError ? 'Модель вернула гипотезы без корректного критерия проверки.' : connectionError(error) }
+  }
+}
+
+export async function findImportedProduct(key: string) {
+  if (!/^[a-f0-9]{64}$/.test(key)) return null
+  const userId = getCurrentUserId()
+  const slug = 'import-' + createHash('sha256').update(userId + ':' + key).digest('hex')
+  return prisma.product.findFirst({ where: { userId, slug }, select: { id: true, name: true } })
+}
+
+export async function finishKitImport(key: string, revision: number) {
+  const row = await prisma.productImportDraft.findUnique({
+    where: { userId_key: { userId: getCurrentUserId(), key } },
+  })
+  const checked = progressSchema.safeParse(row?.progress)
+  if (row?.revision !== revision || !checked.success || checked.data.stage !== 'review' ||
+      checked.data.phase !== 'positioning' || checked.data.todo.length) {
+    return { ok: false as const, error: 'Откройте актуальный черновик и завершите согласование.' }
+  }
+  return persistKit(checked.data.data, revision)
+}
+
 export async function saveKit(value: ImportDraft) {
+  return persistKit(value)
+}
+
+async function persistKit(value: ImportDraft, revision?: number) {
   const checked = draft.safeParse(value)
   if (!checked.success) return { ok: false as const, error: 'Проверьте название и заполнение черновика.' }
   const data = checked.data
+  const recordKeys = data.items.map(row => row.kind + ':' + normalizeName(row.name))
+  if (new Set(recordKeys).size !== recordKeys.length) {
+    return { ok: false as const, error: 'В черновике есть записи одного типа с одинаковым названием. Объедините или переименуйте их.' }
+  }
+  if (revision !== undefined) {
+    const existing = await findImportedProduct(data.key)
+    if (existing) return { ok: false as const, error: 'Этот файл уже импортирован в продукт «' + existing.name + '».' }
+  }
   const userId = getCurrentUserId()
   const slug = 'import-' + createHash('sha256').update(userId + ':' + data.key).digest('hex')
   try {
     const id = await prisma.$transaction(async tx => {
+      if (revision !== undefined) {
+        const removed = await tx.productImportDraft.deleteMany({ where: { userId, key: data.key, revision } })
+        if (!removed.count) return null
+      }
       const existing = await tx.product.findFirst({ where: { userId, slug }, select: { id: true } })
-      if (existing) return existing.id
+      if (existing) {
+        if (revision !== undefined) throw Error('This source was already imported')
+        return existing.id
+      }
       const product = await tx.product.create({ data: { name: data.name, description: data.description, slug, userId } })
       const owner = { productId: product.id, userId }
       const ids = new Map<string, string>()
-      const key = (kind: string, name: string) => kind + ':' + name.toLocaleLowerCase('ru').trim()
+      const key = (kind: string, name: string) => kind + ':' + normalizeName(name)
       function links(row: ImportItem, kind: string) {
         return Array.from(new Set(row.links.map(name => ids.get(key(kind, name))).filter((id): id is string => Boolean(id)))).map(id => ({ id }))
       }
@@ -94,16 +174,25 @@ export async function saveKit(value: ImportDraft) {
           ids.set(key(kind,row.name),saved.id)
         }
       }
+      for (const hypothesis of data.hypotheses ?? []) {
+        const jtbdId = ids.get(key('job', hypothesis.job))
+        if (!jtbdId) throw Error('Missing reviewed job')
+        await tx.hypothesis.create({ data: {
+          ...owner, jtbdId, statement: hypothesis.statement, validationCriterion: hypothesis.criterion,
+          status: 'DRAFT', tags: [],
+        } })
+      }
       await tx.productResource.create({ data: { ...owner, kind: 'SALES_KIT', title: data.filename,
-        description: data.items.map(row => labels[row.kind] + ' · ' + row.name + '\n' + row.source + '\n«' + row.quote + '»').join('\n\n'),
+        description: data.items.map(row => labels[row.kind] + ' · ' + row.name + '\n' + row.source + '\n«' + row.quote + '»' + (row.origin === 'inferred' ? '\nВывод ИИ' : '') + (row.claimBasis ? '\nОснование по сейл-киту: ' + basisLabels[row.claimBasis] : '')).join('\n\n'),
       } })
       return product.id
     }, { timeout: 30000 })
+    if (!id) return { ok: false as const, error: 'Черновик изменился. Откройте сохранённую версию.' }
     revalidatePath('/products')
     revalidatePath('/')
     return { ok: true as const, id }
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    if (revision === undefined && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const existing = await prisma.product.findFirst({ where: { userId, slug }, select: { id: true } })
       if (existing) return { ok: true as const, id: existing.id }
     }

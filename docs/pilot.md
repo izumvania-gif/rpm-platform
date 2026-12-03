@@ -26,3 +26,5 @@ Obtain `v1.0.prisma` with `git show v1.0:prisma/schema.prisma > v1.0.prisma`. If
 ## Optional AI connection
 
 Set `AI_API_URL` to the complete chat completions URL, `AI_MODEL` to the provider's model ID, and `AI_API_TOKEN` to the server-side bearer token. Set `AI_JSON_MODE=true` only if the provider supports JSON object mode. Test the Segments onboarding step with a fictional product description. Confirm that there is no database write until the draft is selected and saved.
+
+Enable `AI_TRANSCRIPTS_ENABLED=true` only for the separate conversation experiment. Use fictional transcripts for the initial check. Compare time to draft a usable insight and note how much editing it needs. Each AI draft shows a verbatim excerpt and can be copied into the existing form for review before saving.

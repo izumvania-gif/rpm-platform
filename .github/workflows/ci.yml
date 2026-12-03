@@ -115,3 +115,7 @@ jobs:
           SQL
           )
           test "$status" = UNVERIFIED
+      - run: npx prisma generate
+      - run: npm run db:seed:pilot
+      - run: npm run db:seed:pilot
+      - run: npm run db:audit:links

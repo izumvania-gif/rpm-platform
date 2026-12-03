@@ -16,6 +16,7 @@ import { PinButton } from '@/components/shared/pin-button'
 import { CopyLinkButton } from '@/components/shared/copy-link-button'
 import { RecentlyViewedTracker } from '@/components/shared/recently-viewed-tracker'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { isAiConfigured } from '@/lib/ai/client'
 import { QuickAddInsight } from '@/components/shared/quick-add-insight'
 import { InsightSuggestions } from '@/components/conversations/insight-suggestions'
 import { InlineEditableField } from '@/components/shared/inline-editable-field'
@@ -187,6 +188,7 @@ export default async function ConversationDetailPage({ params }: { params: { id:
             jtbds={jtbds}
             hypotheses={hypotheses}
             initialInsights={conversation.insights}
+            aiEnabled={process.env.AI_TRANSCRIPTS_ENABLED === 'true' && isAiConfigured()}
           />
         </CardContent>
       </Card>

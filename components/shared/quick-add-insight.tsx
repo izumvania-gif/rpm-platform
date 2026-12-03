@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { InlineEditableField } from '@/components/shared/inline-editable-field'
+import { suggestConversationInsights } from '@/lib/actions/ai-insights'
 import { createInsightQuick, updateInsightField } from '@/lib/actions/insights'
 import { hypothesisKeyPhrase, insightKeyPhrase, jtbdKeyPhrase } from '@/lib/key-phrase'
 import { insightStanceLabels } from '@/lib/labels'
@@ -25,6 +26,7 @@ export function QuickAddInsight({
   jtbds,
   hypotheses,
   initialInsights,
+  aiEnabled = false,
 }: {
   productId: string
   researchId?: string
@@ -33,6 +35,7 @@ export function QuickAddInsight({
   jtbds: JTBD[]
   hypotheses: Hypothesis[]
   initialInsights: Insight[]
+  aiEnabled?: boolean
 }) {
   // Список — серверный список плюс добавленное здесь, а не копия в useState
   // (план 2.4, найдено замером сценария «после звонка»): карточка разговора
@@ -47,6 +50,8 @@ export function QuickAddInsight({
     ...added.filter((a) => !initialInsights.some((i) => i.id === a.id)),
   ]
   const [text, setText] = useState('')
+  const [drafts, setDrafts] = useState<{ text: string; excerpt: string }[]>([])
+  const [suggesting, setSuggesting] = useState(false)
   const [segmentId, setSegmentId] = useState('')
   const [jtbdId, setJtbdId] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -73,6 +78,23 @@ export function QuickAddInsight({
     { value: '', label: 'Без стороны' },
     ...Object.values(InsightStance).map((value) => ({ value, label: insightStanceLabels[value] })),
   ]
+
+  async function generateDrafts() {
+    if (!conversationId) return
+    setSuggesting(true)
+    setDrafts([])
+    setError(null)
+    try {
+      const result = await suggestConversationInsights(conversationId)
+      if (!result.ok) setError(result.error)
+      else if (!result.drafts.length) setError('Нет черновиков с подтверждёнными цитатами')
+      else setDrafts(result.drafts)
+    } catch {
+      setError('Не удалось получить подсказки ИИ. Попробуйте позже')
+    } finally {
+      setSuggesting(false)
+    }
+  }
 
   function submit() {
     if (!text.trim()) return
@@ -148,6 +170,29 @@ export function QuickAddInsight({
             </li>
           ))}
         </ul>
+      )}
+      {aiEnabled && conversationId && (
+        <div className="space-y-2">
+          <Button type="button" variant="outline" disabled={suggesting} onClick={generateDrafts}>
+            {suggesting ? 'Готовим подсказки…' : 'Предложить инсайты'}
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            По нажатию расшифровка отправится в настроенный ИИ-сервис.
+          </p>
+          {drafts.length > 0 && (
+            <ul className="space-y-2" aria-label="Черновики инсайтов">
+              {drafts.map((draft, index) => (
+                <li key={index} className="space-y-2 rounded-md border p-3 text-sm">
+                  <p>{draft.text}</p>
+                  <blockquote className="border-l pl-3 text-muted-foreground">{draft.excerpt}</blockquote>
+                  <Button type="button" variant="ghost" disabled={Boolean(text.trim())} onClick={() => setText(draft.text)}>
+                    Использовать черновик
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       <div className="space-y-2 rounded-md border p-3">
         <Textarea

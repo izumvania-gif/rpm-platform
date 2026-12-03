@@ -197,3 +197,16 @@ describe('setLink', () => {
     expect(linked?.segments).toEqual([])
   })
 })
+
+it('refuses to create a link across products and allows an existing one to be removed', async () => {
+  const { jtbd } = await seedChain()
+  const { segment } = await seedChain()
+
+  expect(await setLink('segment-jtbd', jtbd.id, segment.id, true)).toMatchObject({ ok: false })
+  await prisma.jTBD.update({
+    where: { id: jtbd.id },
+    data: { segments: { connect: { id: segment.id } } },
+  })
+  expect(await setLink('segment-jtbd', jtbd.id, segment.id, false)).toEqual({ ok: true })
+  expect(await prisma.segment.count({ where: { id: segment.id, jtbds: { some: { id: jtbd.id } } } })).toBe(0)
+})

@@ -15,6 +15,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:pilot": "tsx prisma/seed-pilot.ts",
+    "db:audit:links": "tsx prisma/audit-product-links.ts",
     "test": "npm run test:unit",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",

@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { completeJson } from '@/lib/ai/client'
+import { browserSearch } from '@/lib/competitor-check/browser-search'
 import { researchCompetitor } from '@/lib/competitor-check/search'
 
 vi.mock('@/lib/ai/client', () => ({ completeJson: vi.fn() }))
+vi.mock('@/lib/competitor-check/browser-search', () => ({ browserSearch: vi.fn() }))
 afterEach(() => {
   vi.clearAllMocks()
   vi.unstubAllEnvs()
@@ -14,6 +16,7 @@ const positive = 'Automatic certificate renewal via ACME is supported in version
 const negative = 'Version 2.0 does not support automatic renewal through ACME.'
 
 function setup() {
+  vi.stubEnv('COMPETITOR_SEARCH_PROVIDER', 'tavily')
   vi.stubEnv('TAVILY_API_KEY', 'test-key')
   const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ results: [
     { title: 'Search summary', url: 'https://example.com/summary', content: 'NO_PAGE_TEXT' },
@@ -62,10 +65,23 @@ it('rejects a verdict based on a quotation the model invented', async () => {
   await expect(researchCompetitor(request)).resolves.toBeNull()
 })
 
-it('does not send a request without a configured search key', async () => {
+it('does not send a request without a key when Tavily is explicitly selected', async () => {
+  vi.stubEnv('COMPETITOR_SEARCH_PROVIDER', 'tavily')
   vi.stubEnv('TAVILY_API_KEY', '')
   const fetcher = vi.fn()
   vi.stubGlobal('fetch', fetcher)
   await expect(researchCompetitor(request)).rejects.toThrow('TAVILY_API_KEY')
   expect(fetcher).not.toHaveBeenCalled()
+})
+
+it('uses browser search by default without a Tavily key and checks the resulting quotation', async () => {
+  vi.stubEnv('COMPETITOR_SEARCH_PROVIDER', 'auto')
+  vi.stubEnv('TAVILY_API_KEY', '')
+  vi.mocked(browserSearch).mockResolvedValue([{ title: 'Documentation', url: 'https://docs.example.com/acme', raw_content: positive }])
+  vi.mocked(completeJson).mockResolvedValue({
+    finding: 'Документация подтверждает заявленную версию.',
+    evidence: [{ stance: 'supported', source: 0, quote: positive }],
+  })
+  await expect(researchCompetitor(request)).resolves.toMatchObject({ verdict: 'supported', quote: positive })
+  expect(browserSearch).toHaveBeenCalledWith(request.name + ' ' + request.assertion)
 })

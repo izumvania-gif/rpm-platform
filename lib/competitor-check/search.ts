@@ -1,10 +1,18 @@
 import { z } from 'zod'
+import { WebSearchError } from './errors'
 import { completeJson } from '@/lib/ai/client'
 import { checkRequest, sourceMatchesDomain, webEvidence, type WebEvidence } from './schema'
 
-export function isCompetitorSearchConfigured() {
-  return Boolean(process.env.TAVILY_API_KEY?.trim())
+function searchProvider() {
+  if (process.env.COMPETITOR_SEARCH_PROVIDER === 'browser') return 'browser'
+  if (process.env.COMPETITOR_SEARCH_PROVIDER === 'tavily' || process.env.TAVILY_API_KEY?.trim()) return 'tavily'
+  return 'browser'
 }
+
+export function isCompetitorSearchConfigured() {
+  return searchProvider() === 'browser' || Boolean(process.env.TAVILY_API_KEY?.trim())
+}
+
 
 const resultSchema = z.object({
   title: z.string(),
@@ -23,15 +31,14 @@ const assessment = z.object({
 
 const normalizeQuote = (text: string) => text.replace(/\s+/gu, ' ').trim()
 
-export async function researchCompetitor(input: z.infer<typeof checkRequest>): Promise<WebEvidence | null> {
-  const request = checkRequest.parse(input)
+async function searchTavily(query: string) {
   const key = process.env.TAVILY_API_KEY?.trim()
-  if (!key) throw Error('Укажите TAVILY_API_KEY в настройках сервера.')
+  if (!key) throw new WebSearchError('Укажите TAVILY_API_KEY или выберите режим browser.')
   const response = await fetch('https://api.tavily.com/search', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      query: request.name + ' ' + request.assertion,
+      query,
       include_raw_content: 'markdown',
       search_depth: 'basic',
       max_results: 8,
@@ -41,10 +48,18 @@ export async function researchCompetitor(input: z.infer<typeof checkRequest>): P
     cache: 'no-store',
     redirect: 'error',
   })
-  if (!response.ok) throw Error('Интернет-поиск вернул HTTP ' + response.status + '.')
-  const payload = z.object({ results: z.array(z.unknown()) }).parse(await response.json())
+  if (!response.ok) throw new WebSearchError('Интернет-поиск вернул HTTP ' + response.status + '.')
+  return z.object({ results: z.array(z.unknown()) }).parse(await response.json()).results
+}
+
+export async function researchCompetitor(input: z.infer<typeof checkRequest>): Promise<WebEvidence | null> {
+  const request = checkRequest.parse(input)
+  const query = request.name + ' ' + request.assertion
+  const results = searchProvider() === 'browser'
+    ? await (await import('./browser-search')).browserSearch(query)
+    : await searchTavily(query)
   const seen = new Set<string>()
-  const sources = payload.results.slice(0, 8).flatMap(row => {
+  const sources = results.slice(0, 8).flatMap(row => {
     const parsed = resultSchema.safeParse(row)
     if (!parsed.success) return []
     const { url, title, raw_content } = parsed.data

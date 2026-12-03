@@ -78,9 +78,9 @@ export function CompetitorWebCheck({
           maxLength={220} value={assertion} disabled={busy}
           onChange={event => { setAssertion(event.target.value); clearResult() }} />
       </label>
-      <p className="text-xs text-muted-foreground">В Tavily будут отправлены название конкурента и этот текст.</p>
+      <p className="text-xs text-muted-foreground">Для поиска отправляются название конкурента и этот текст.</p>
       <Button type="button" variant="outline" disabled={busy || !request.success} onClick={check}>Найти источник</Button>
-    </> : <p className="text-sm text-muted-foreground">Для поиска настройте TAVILY_API_KEY на сервере и подключение ИИ.</p>}
+    </> : <p className="text-sm text-muted-foreground">Проверьте подключение ИИ и настройки провайдера поиска.</p>}
     {message && <p role="status" className="text-sm">{message}</p>}
     {evidence && evidence.name === name.trim() && <>
       <EvidenceCard evidence={evidence} />

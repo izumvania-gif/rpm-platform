@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { WebSearchError } from '@/lib/competitor-check/errors'
 import { AiResponseError } from '@/lib/ai/json'
 import { checkRequest, evidenceNote, webEvidence, type WebEvidence } from '@/lib/competitor-check/schema'
 import { researchCompetitor, isCompetitorSearchConfigured } from '@/lib/competitor-check/search'
@@ -17,7 +18,7 @@ export async function checkCompetitor(value: unknown) {
     return { ok: true as const, evidence: await researchCompetitor(checked.data) }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
-    return { ok: false as const, error: error instanceof AiResponseError || /^Интернет-поиск вернул HTTP \d{3}\.$/.test(message)
+    return { ok: false as const, error: error instanceof AiResponseError || error instanceof WebSearchError
       ? message : 'Не удалось прочитать источники или получить ответ ИИ. Можно повторить проверку.' }
   }
 }

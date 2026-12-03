@@ -2,6 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   experimental: {
+    serverComponentsExternalPackages: ['playwright', 'playwright-core'],
     serverActions: {
       bodySizeLimit: '2mb',
     },

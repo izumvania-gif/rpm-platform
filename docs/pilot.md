@@ -5,10 +5,23 @@ Use one single-user installation per pilot participant or facilitator. Put the e
 ## Verify the sample workflows
 
 1. Set the runtime database URL, the NextAuth URL for the private hostname, and a fresh NextAuth secret.
-2. Run `npm ci`, prepare the database, check existing records with `npm run db:audit:links`, and run `npm run db:seed:pilot` against a disposable pilot database. The sample script adds two fictional products using reserved slugs and skips products it has already added.
+2. Run `npm ci`, apply migrations with `npx prisma migrate deploy`, and run `npm run db:seed:pilot` against a disposable pilot database. The sample script adds two fictional products using reserved slugs and skips products it has already added.
 3. Build with `npm run build` and start with `npm run start`. Confirm that the gateway covers every app route, including the Company view.
 4. Ask each participant to turn interview notes into linked evidence, decide what to do with a hypothesis, and check a feature and its planned extension in Sales.
 5. Record whether each task was completed, how long it took, incorrect answers, and workarounds. Use fictional interview notes when checking AI.
+
+## Rehearse a v1.0 upgrade
+
+Restore the v1.0 backup to a separate database. Point the app and Prisma at that copy. Check that the copy matches the baseline before registering it, then apply the pilot migration and audit the relationships.
+
+```sh
+npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel ./v1.0.prisma --exit-code
+npx prisma migrate resolve --applied 20260808000000_v1_baseline
+npx prisma migrate deploy
+npm run db:audit:links
+```
+
+Obtain `v1.0.prisma` with `git show v1.0:prisma/schema.prisma > v1.0.prisma`. If the baseline diff is nonempty, inspect it before running either migration command. Confirm that representative products and features survived the upgrade, and rehearse restoring the original backup. For an empty database, run `migrate deploy` directly so both migrations run.
 
 ## Optional AI connection
 

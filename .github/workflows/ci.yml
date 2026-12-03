@@ -54,7 +54,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
-      - run: npx prisma db push
+      - run: npx prisma migrate deploy
       - run: npm run test:integration
       - run: npm run build
       - run: npx playwright install --with-deps chromium
@@ -66,29 +66,52 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  migration-draft:
-    name: Generate pilot migration SQL
-    if: github.ref == 'refs/heads/2.0'
+  migration-check:
+    name: Verify upgrade from v1.0
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rpm_platform_upgrade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rpm_platform_upgrade?schema=public
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Generate migrations from the checked-in schemas
+      - name: Restore a v1.0 schema and sample data
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/unused
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          git show v1.0:prisma/schema.prisma > v1.prisma
-          npx prisma migrate diff --from-empty --to-schema-datamodel v1.prisma --script > baseline.sql
-          npx prisma migrate diff --from-schema-datamodel v1.prisma --to-schema-datamodel prisma/schema.prisma --script > pilot.sql
-          echo BEGIN_BASELINE
-          cat baseline.sql
-          echo END_BASELINE
-          echo BEGIN_PILOT
-          cat pilot.sql
-          echo END_PILOT
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d rpm_platform_upgrade < prisma/migrations/20260808000000_v1_baseline/migration.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d rpm_platform_upgrade <<'SQL'
+          INSERT INTO "User" ("id", "email", "passwordHash", "updatedAt") VALUES ('pilot-upgrade-user', 'upgrade@example.invalid', 'test-only', now());
+          INSERT INTO "Product" ("id", "name", "slug", "userId", "updatedAt") VALUES ('pilot-upgrade-product', 'Upgrade example', 'pilot-upgrade-product', 'pilot-upgrade-user', now());
+          INSERT INTO "Feature" ("id", "name", "productId", "userId", "updatedAt") VALUES ('pilot-upgrade-feature', 'Existing feature', 'pilot-upgrade-product', 'pilot-upgrade-user', now());
+          SQL
+      - run: npx prisma migrate resolve --applied 20260808000000_v1_baseline
+      - run: npx prisma migrate deploy
+      - name: Check that the upgraded schema matches the app
+        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - name: Check that the existing feature was preserved as unverified
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          status=$(docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d rpm_platform_upgrade -At <<'SQL'
+          SELECT "availability" FROM "Feature" WHERE "id" = 'pilot-upgrade-feature';
+          SQL
+          )
+          test "$status" = UNVERIFIED

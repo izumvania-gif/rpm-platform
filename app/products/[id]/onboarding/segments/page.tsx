@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { isAiConfigured } from '@/lib/ai/client'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
 import { WizardShell } from '@/components/onboarding/wizard-shell'
@@ -25,7 +26,7 @@ export default async function OnboardingSegmentsPage({ params }: { params: { id:
       title="Кто ваши клиенты?"
       subtitle="Опишите один или несколько сегментов — какие компании или люди пользуются продуктом. Можно пропустить и добавить позже со страницы продукта."
     >
-      <SegmentsStepForm productId={product.id} initialSegments={segments} />
+      <SegmentsStepForm productId={product.id} initialSegments={segments} aiEnabled={isAiConfigured()} />
     </WizardShell>
   )
 }

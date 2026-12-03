@@ -124,7 +124,8 @@ export async function toggleSegmentPinned(id: string, pinned: boolean) {
 
 export async function createSegmentQuick(
   productId: string,
-  name: string
+  name: string,
+  description?: string
 ): Promise<{ ok: true; segment: Segment } | { ok: false; error: string }> {
   const denied = await denyUnowned('product', productId, getCurrentUserId())
   if (denied) return denied
@@ -139,6 +140,7 @@ export async function createSegmentQuick(
     const segment = await prisma.segment.create({
       data: {
         name: trimmedName,
+        description: description?.trim() || null,
         slug,
         color: '#3B82F6',
         tags: [],
@@ -153,6 +155,7 @@ export async function createSegmentQuick(
       const segment = await prisma.segment.create({
         data: {
           name: trimmedName,
+          description: description?.trim() || null,
           slug: `${slug}-${Date.now().toString(36).slice(-4)}`,
           color: '#3B82F6',
           tags: [],

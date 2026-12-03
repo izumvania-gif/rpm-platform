@@ -109,19 +109,28 @@ test('/pm с несуществующим productId говорит об этом
   await expect(page.getByText('Продукта из ссылки больше нет')).toBeVisible()
 })
 
-test('история на обзоре показывает активный продукт и явно переключается на все', async ({ page }) => {
+test('ленты на обзоре показывают активный продукт и переключаются на все', async ({ page }) => {
   await createProductViaUI(page, uniqueName('First feed product'))
   const firstUrl = new URL(await addSegment(page, uniqueName('First feed segment'))).pathname
+  await page.getByRole('button', { name: 'Закрепить на дашборде' }).click()
+  await expect(page.getByRole('button', { name: 'Открепить' })).toBeVisible()
+
   await createProductViaUI(page, uniqueName('Second feed product'))
   const secondUrl = new URL(await addSegment(page, uniqueName('Second feed segment'))).pathname
+  await page.getByRole('button', { name: 'Закрепить на дашборде' }).click()
+  await expect(page.getByRole('button', { name: 'Открепить' })).toBeVisible()
 
   await page.goto('/')
-  const activity = page.getByText('Последняя активность', { exact: true })
-  await expect(activity).toBeVisible()
-  await expect(page.locator(`main a[href="${secondUrl}"]`)).toBeVisible()
-  await expect(page.locator(`main a[href="${firstUrl}"]`)).toHaveCount(0)
+  const activity = page.getByRole('region', { name: 'Последняя активность' })
+  const pinned = page.getByRole('region', { name: 'Закреплённое' })
+  for (const feed of [activity, pinned]) {
+    await expect(feed.locator(`a[href="${secondUrl}"]`)).toBeVisible()
+    await expect(feed.locator(`a[href="${firstUrl}"]`)).toHaveCount(0)
+  }
 
   await page.getByRole('link', { name: 'Все продукты', exact: true }).click()
   await expect(page).toHaveURL(/\?feeds=all$/)
-  await expect(page.locator(`main a[href="${firstUrl}"]`)).toBeVisible()
+  for (const feed of [activity, pinned]) {
+    await expect(feed.locator(`a[href="${firstUrl}"]`)).toBeVisible()
+  }
 })

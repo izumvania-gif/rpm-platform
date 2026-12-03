@@ -420,9 +420,9 @@ export default async function Home({
           'research-cadence': <DashboardResearchCadence data={researchCadence} />,
           'recently-viewed': <RecentlyViewedWidget />,
           pinned: pinnedItems.length > 0 && (
-            <Card variant="content">
+            <Card variant="content" role="region" aria-labelledby="dashboard-pinned-title">
               <CardHeader className="border-l-4 border-primary">
-                <CardTitle className="flex items-center gap-1.5 text-base">
+                <CardTitle id="dashboard-pinned-title" className="flex items-center gap-1.5 text-base">
                   <Star size={15} strokeWidth={1.75} className="text-primary" />
                   Закреплённое
                 </CardTitle>
@@ -463,9 +463,9 @@ export default async function Home({
             </Card>
           ),
           activity: activityItems.length > 0 && (
-            <Card variant="content">
+            <Card variant="content" role="region" aria-labelledby="dashboard-activity-title">
               <CardHeader className="border-l-4 border-primary">
-                <CardTitle className="text-base">Последняя активность</CardTitle>
+                <CardTitle id="dashboard-activity-title" className="text-base">Последняя активность</CardTitle>
                 <CardDescription>Что изменилось в последних записях</CardDescription>
               </CardHeader>
               <CardContent className="max-h-[420px] overflow-y-auto p-0">

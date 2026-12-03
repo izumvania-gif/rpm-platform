@@ -325,7 +325,7 @@ export default async function JtbdDetailPage({
             Добавить инсайт
           </Link>
         }
-        empty="Свидетельств пока нет."
+        empty={advanced ? 'Ни одного инсайта не привязано — на чём основана эта задача, пока не записано.' : 'Свидетельств пока нет.'}
       >
         <ul className="space-y-2">
           {jtbd.insights.map((insight) => (

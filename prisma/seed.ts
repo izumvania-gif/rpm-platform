@@ -878,7 +878,7 @@ async function main() {
     },
   })
 
-  await seedDemoProduct(user.id)
+  if (process.argv.includes('--demo-clm')) await seedDemoProduct(user.id)
 }
 
 main()

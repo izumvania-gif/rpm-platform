@@ -39,9 +39,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: { s
           title="Продукты"
           description={moduleByHref['/products'].description}
         />
-        <Link href="/products/new" className={buttonVariants()}>
+        <div className="flex flex-wrap gap-2">
+        <Link href="/products/import" className={buttonVariants()}>
+          Импортировать продукт
+        </Link>
+        <Link href="/products/new" className={buttonVariants({ variant: 'outline' })}>
           Новый продукт
         </Link>
+        </div>
       </div>
 
       {products.length > 0 && (

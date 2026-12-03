@@ -28,3 +28,11 @@ Obtain `v1.0.prisma` with `git show v1.0:prisma/schema.prisma > v1.0.prisma`. If
 Set `AI_API_URL` to the complete chat completions URL, `AI_MODEL` to the provider's model ID, and `AI_API_TOKEN` to the server-side bearer token. Set `AI_JSON_MODE=true` only if the provider supports JSON object mode. Test the Segments onboarding step with a fictional product description. Confirm that there is no database write until the draft is selected and saved.
 
 Enable `AI_TRANSCRIPTS_ENABLED=true` only for the separate conversation experiment. Use fictional transcripts for the initial check. Compare time to draft a usable insight and note how much editing it needs. Each AI draft shows a verbatim excerpt and can be copied into the existing form for review before saving.
+
+## Импорт вместо демопродукта
+
+Обычный `npm run db:seed` создаёт пользователя для пустого рабочего пространства. Команды `db:seed:clm` и `db:seed:pilot` предназначены для отдельных демобаз.
+
+Если в существующей базе остался исходный демопродукт Рутокен CLM, сделайте резервную копию. В окружении приложения выполните `npm run db:remove:clm-demo` для просмотра целевого продукта и числа зависимых записей. `npm run db:remove:clm-demo -- --apply` удаляет этот продукт и его каскадные связи. Повторный запуск в отсутствие демопродукта завершается без изменений.
+
+В разделе «Продукты → Импортировать продукт» выберите экспорт Confluence в Word (.doc) или HTML. Просмотрите извлечённый текст, затем запустите разбор. Для импорта нужен настроенный AI_API_URL, AI_MODEL и AI_API_TOKEN. Сервис получает текст разделов и таблиц. Иллюстрации и документы по ссылкам не обрабатываются. Результат с цитатами доступен для проверки до сохранения. Повторное сохранение того же файла открывает уже импортированный продукт. Для проверки используйте HTTPS или localhost.

@@ -356,10 +356,11 @@ export default async function Home({
             <div>
               <p className="font-medium">Пока нет ни одного продукта</p>
               <p className="text-sm text-muted-foreground">
-                Начните с создания продукта — остальные разделы строятся вокруг него.
+                Загрузите сейл-кит или создайте карточку продукта вручную.
               </p>
             </div>
-            <Link href="/products/new" className={buttonVariants({ size: 'sm' })}>
+            <Link href="/products/import" className={buttonVariants({ size: 'sm' })}>Импортировать продукт</Link>
+            <Link href="/products/new" className={buttonVariants({ size: 'sm', variant: 'outline' })}>
               Создать продукт
             </Link>
           </CardContent>

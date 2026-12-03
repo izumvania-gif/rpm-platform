@@ -14,6 +14,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:clm": "tsx prisma/seed.ts --demo-clm",
+    "db:remove:clm-demo": "tsx prisma/remove-clm-demo.ts",
     "db:seed:pilot": "tsx prisma/seed-pilot.ts",
     "db:audit:links": "tsx prisma/audit-product-links.ts",
     "test": "npm run test:unit",

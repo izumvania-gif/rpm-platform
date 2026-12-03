@@ -29,10 +29,10 @@ function batches(sections: Section[]) {
   let current: Section[] = []
   let length = 0
   for (const section of sections) {
-    for (let offset = 0; offset < section.text.length; offset += 12000) {
-      const part = { ...section, text: section.text.slice(offset, offset + 12000) }
+    for (let offset = 0; offset < section.text.length; offset += 4000) {
+      const part = { ...section, text: section.text.slice(offset, offset + 4000) }
       const size = JSON.stringify(part).length
-      if (current.length && (length + size > 20000 || current.length >= 90)) {
+      if (current.length && (length + size > 7000 || current.length >= 90)) {
         groups.push(current)
         current = []
         length = 0
@@ -83,7 +83,7 @@ export function KitForm({ enabled }: { enabled: boolean }) {
       for (let i = 0; i < groups.length; i++) {
         setMessage('Разбор фрагмента ' + (i + 1) + ' из ' + groups.length)
         const result = await analyzeKit(groups[i], Array.from(items.values(), row => row.name))
-        if (!result.ok) throw Error(result.error)
+        if (!result.ok) throw Error('Фрагмент ' + (i + 1) + ' из ' + groups.length + ': ' + result.error)
         name ||= result.name
         description ||= result.description
         skipped += result.skipped

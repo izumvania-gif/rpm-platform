@@ -6,6 +6,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { completeJson, isAiConfigured } from '@/lib/ai/client'
+import { AiResponseError } from '@/lib/ai/json'
+import { connectionError } from '@/lib/ai/errors'
 import { getCurrentUserId } from '@/lib/current-user'
 import { draft, item, section, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
 
@@ -23,7 +25,7 @@ export async function analyzeKit(sections: { title: string; text: string }[], kn
       'Типы: segment — отрасль; buyer — роль покупателя; job — предполагаемая задача клиента; feature — описанная функция самого продукта; roadmap — явно запланированная функция; claim — маркетинговое обещание; competitor — именованный конкурент; alternative — подход; material — вопросы или шаблон продаж. ' +
       'Различай колонки сравнительных таблиц и пометки о будущих версиях. Не создавай интервью, проверенные гипотезы и доступность. ' +
       'Связывай job с segment, feature с job, claim с feature, roadmap с feature или job. Используй имена из этой или предыдущих частей. ' +
-      'Для productName и productDescription используй пустую строку, если фрагмент их не обосновывает. Не повторяй однотипные тезисы.',
+      'Для productName и productDescription используй пустую строку, если фрагмент их не обосновывает. Не повторяй однотипные тезисы. Верни не более 20 записей за запрос. Поля description и links обязательны, используй пустую строку или массив, если данных нет. ',
       { sections: input.data, knownNames: names.data }
     )
     const result = z.object({
@@ -31,8 +33,17 @@ export async function analyzeKit(sections: { title: string; text: string }[], kn
     }).parse(response)
     const items = result.items.filter(row => input.data.some(s => s.title === row.source && s.text.includes(row.quote)))
     return { ok: true as const, name: result.productName, description: result.productDescription, items, skipped: result.items.length - items.length }
-  } catch {
-    return { ok: false as const, error: 'Не удалось разобрать фрагмент. Проверьте соединение и повторите импорт.' }
+  } catch (error) {
+    if (error instanceof AiResponseError) return { ok: false as const, error: error.message }
+    if (error instanceof z.ZodError) {
+      const fields = error.issues.slice(0, 3).map(issue => issue.path.join('.') || 'ответ').join(', ')
+      return { ok: false as const, error: 'JSON получен, но поля не соответствуют формату импорта: ' + fields + '. Повторите запрос или выберите другую модель.' }
+    }
+    const failure = error as { name?: string; cause?: { code?: string } }
+    if (failure?.name === 'TimeoutError' || failure?.name === 'AbortError') {
+      return { ok: false as const, error: 'Модель не закончила разбор за 120 секунд. Попробуйте более быструю модель.' }
+    }
+    return { ok: false as const, error: connectionError(error) }
   }
 }
 

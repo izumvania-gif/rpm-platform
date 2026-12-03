@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma'
 import { completeJson, isAiConfigured } from '@/lib/ai/client'
 import { AiResponseError } from '@/lib/ai/json'
 import { connectionError } from '@/lib/ai/errors'
+import { evidenceNote } from '@/lib/competitor-check/schema'
 import { getCurrentUserId } from '@/lib/current-user'
 import { draft, hypothesisProposal, item, section, labels, type ImportDraft, type ImportItem } from '@/lib/import-kit/schema'
 
@@ -43,7 +44,7 @@ export async function analyzeKit(
       { sections: input.data, knownNames: names.data }, { importRequest: true }
     )
     const result = z.object({
-      productName: z.string().max(200), productDescription: z.string().max(2000), items: z.array(item).max(100),
+      productName: z.string().max(200), productDescription: z.string().max(2000), items: z.array(item.omit({ webEvidence: true })).max(100),
     }).parse(response)
     const items = result.items.filter(row =>
       (!phase || discoveryKinds.includes(row.kind) === (phase === 'discovery')) &&
@@ -165,9 +166,20 @@ async function persistKit(value: ImportDraft, revision?: number) {
             case 'roadmap':
               saved = await tx.roadmapItem.create({ data: { ...owner, title: row.name, description, status: 'PLANNED', featureId: links(row,'feature')[0]?.id, jtbdId: links(row,'job')[0]?.id } })
               break
-            case 'competitor':
-              saved = await tx.competitor.create({ data: { ...owner, name: row.name, positioning: description, features: [] } })
+            case 'competitor': {
+              const evidence = row.webEvidence?.name === row.name ? row.webEvidence : null
+              saved = await tx.competitor.create({ data: {
+                ...owner, name: row.name, positioning: description, features: [],
+                ...(evidence ? {
+                  lastCheckedAt: new Date(evidence.checkedAt),
+                  newsItems: { create: {
+                    title: 'Проверка · ' + evidence.title, note: evidenceNote(evidence), url: evidence.url,
+                    date: new Date(evidence.checkedAt),
+                  } },
+                } : {}),
+              } })
               break
+            }
             default:
               saved = await tx.productResource.create({ data: { ...owner, kind: 'SALES_KIT', title: labels[kind] + ' — ' + row.name, description } })
           }

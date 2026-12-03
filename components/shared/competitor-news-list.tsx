@@ -70,7 +70,7 @@ export function CompetitorNewsList({
                 <p className="text-xs text-muted-foreground">
                   {item.date.toLocaleDateString('ru-RU')}
                 </p>
-                {item.note && <p className="mt-1 text-muted-foreground">{item.note}</p>}
+                {item.note && <p className="mt-1 whitespace-pre-line text-muted-foreground">{item.note}</p>}
               </div>
               <button
                 type="button"

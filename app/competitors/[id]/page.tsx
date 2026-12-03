@@ -1,3 +1,6 @@
+import { isAiConfigured } from '@/lib/ai/client'
+import { isCompetitorSearchConfigured } from '@/lib/competitor-check/search'
+import { CompetitorWebCheck } from '@/components/shared/competitor-web-check'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -134,6 +137,8 @@ export default async function CompetitorDetailPage({ params }: { params: { id: s
         lastCheckedAt: competitor.lastCheckedAt,
       })}
     >
+      <CompetitorWebCheck name={competitor.name} officialSite={competitor.url} competitorId={competitor.id}
+        enabled={isAiConfigured() && isCompetitorSearchConfigured()} />
       {/* Не RecordSection: лента новостей пополняется на месте и держит своё
           состояние, поэтому её «пусто» — это её собственная форма. */}
       <Card>
@@ -146,7 +151,7 @@ export default async function CompetitorDetailPage({ params }: { params: { id: s
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <CompetitorNewsList competitorId={competitor.id} initialItems={competitor.newsItems} />
+          <CompetitorNewsList key={competitor.newsItems.map(item => item.id).join(':')} competitorId={competitor.id} initialItems={competitor.newsItems} />
         </CardContent>
       </Card>
     </RecordPage>

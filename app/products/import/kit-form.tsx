@@ -9,6 +9,8 @@ import { labels, type ImportItem } from '@/lib/import-kit/schema'
 import { normalizeName, stages, type ImportProgress } from '@/lib/import-kit/progress'
 import { planKit, splitFirst, type Section } from '@/lib/import-kit/queue'
 import { salesKitSections } from '@/lib/import-kit/text'
+import { CompetitorWebCheck } from '@/components/shared/competitor-web-check'
+import type { WebEvidence } from '@/lib/competitor-check/schema'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -42,7 +44,7 @@ function selectedPlan(source: Source, indexes: number[]) {
   return planKit(indexes.map(index => source.sections[index]).filter(Boolean))
 }
 
-export function KitForm({ enabled, savedDrafts }: { enabled: boolean; savedDrafts: SavedDraft[] }) {
+export function KitForm({ enabled, savedDrafts, webCheckEnabled }: { enabled: boolean; savedDrafts: SavedDraft[]; webCheckEnabled: boolean }) {
   const router = useRouter()
   const [source, setSource] = useState<Source | null>(null)
   const [existing, setExisting] = useState<{ id: string; name: string } | null>(null)
@@ -188,7 +190,9 @@ export function KitForm({ enabled, savedDrafts }: { enabled: boolean; savedDraft
       segment: ['job'], job: ['feature', 'roadmap'], feature: ['claim', 'roadmap'],
     }
     const items = draft.items.flatMap((row, i) => {
-      if (i === index) return patch ? [{ ...row, ...patch }] : []
+      if (i === index) return patch ? [{
+        ...row, ...patch, webEvidence: name !== row.name || !keepLinks ? undefined : row.webEvidence,
+      }] : []
       if (!targets[prior.kind]?.includes(row.kind)) return [row]
       return [{ ...row, links: row.links.flatMap(link => normalizeName(link) === normalizeName(prior.name)
         ? keepLinks ? [name] : [] : [link]) }]
@@ -197,6 +201,19 @@ export function KitForm({ enabled, savedDrafts }: { enabled: boolean; savedDraft
       if (prior.kind !== 'job' || normalizeName(prior.name) !== normalizeName(row.job)) return [row]
       return keepLinks ? [{ ...row, job: name }] : []
     }) })
+  }
+
+  async function acceptWebEvidence(index: number, evidence: WebEvidence) {
+    if (!checkpoint || !progress || draft?.items[index]?.name.trim() !== evidence.name) {
+      throw Error('Запись изменилась. Повторите проверку.')
+    }
+    setBusy(true)
+    try {
+      await persist({
+        ...progress,
+        data: { ...progress.data, items: progress.data.items.map((row, i) => i === index ? { ...row, webEvidence: evidence } : row) },
+      }, checkpoint.revision)
+    } finally { setBusy(false) }
   }
 
   function suggest(job: ImportItem) {
@@ -287,7 +304,8 @@ export function KitForm({ enabled, savedDrafts }: { enabled: boolean; savedDraft
           {row.origin === 'explicit' ? 'Прямо указано в документе' : row.origin === 'inferred' ? 'Вывод ИИ из цитаты' : 'Проверьте формулировку по цитате'}
         </p>}
         {row.kind === 'claim' && <p className="text-sm text-muted-foreground">{basis[row.claimBasis ?? 'unknown']}</p>}
-        {row.kind === 'competitor' && <p className="text-sm text-muted-foreground">Из сейл-кита · актуальность не проверена</p>}
+        {row.kind === 'competitor' && <CompetitorWebCheck key={row.name} name={row.name}
+          enabled={webCheckEnabled} saved={row.webEvidence} onAccept={evidence => acceptWebEvidence(index, evidence)} />}
         {row.links.length > 0 && <p className="text-sm">Связи: {row.links.join(', ')}</p>}
         <Button type="button" variant="outline" onClick={() => changeItem(index, null)}>Исключить</Button>
       </div>)}

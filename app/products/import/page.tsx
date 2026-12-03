@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { isCompetitorSearchConfigured } from '@/lib/competitor-check/search'
 import { isAiConfigured } from '@/lib/ai/client'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUserId } from '@/lib/current-user'
@@ -16,6 +17,6 @@ export default async function ImportProductPage() {
     <h1 className="text-2xl font-bold">Импорт продукта</h1>
     <p>Выберите разделы сейл-кита и согласуйте предложения ИИ по шагам.</p>
     <Link href="/settings/ai" className="block underline">Настроить подключение ИИ</Link>
-    <KitForm enabled={isAiConfigured()} savedDrafts={drafts.map(row => ({ ...row, updatedAt: row.updatedAt.toISOString() }))} />
+    <KitForm enabled={isAiConfigured()} webCheckEnabled={isAiConfigured() && isCompetitorSearchConfigured()} savedDrafts={drafts.map(row => ({ ...row, updatedAt: row.updatedAt.toISOString() }))} />
   </main>
 }

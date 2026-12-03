@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webEvidence } from '@/lib/competitor-check/schema'
 
 export const kinds = ['segment', 'buyer', 'job', 'feature', 'roadmap', 'claim', 'competitor', 'alternative', 'material'] as const
 export const labels = {
@@ -9,6 +10,7 @@ export const labels = {
 export const section = z.object({ title: z.string().min(1).max(300), text: z.string().min(1).max(16000) })
 export const item = z.object({
   kind: z.enum(kinds),
+  webEvidence: webEvidence.optional(),
   origin: z.enum(['explicit', 'inferred']).optional(),
   claimBasis: z.enum(['document', 'test', 'pilot', 'unknown']).optional(),
   name: z.string().trim().min(1).max(300),

@@ -14,6 +14,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:pilot": "tsx prisma/seed-pilot.ts",
     "test": "npm run test:unit",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",

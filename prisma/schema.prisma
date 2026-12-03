@@ -50,8 +50,7 @@ model Product {
   // (a Person, see below) — a separate axis from userId, which is the
   // tenant/creator in this still-single-tenant app, not "who manages this
   // product." publicSummary is the customer-facing one-liner for the open
-  // company dashboard (§4 of the same plan); the public route falls back to
-  // a trimmed `description` when it's empty.
+  // company dashboard (§4 of the same plan). A missing summary is left blank.
   ownerId       String?
   owner         Person? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   publicSummary String? @db.Text

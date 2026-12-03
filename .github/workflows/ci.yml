@@ -65,3 +65,30 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  migration-draft:
+    name: Generate pilot migration SQL
+    if: github.ref == 'refs/heads/2.0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Generate migrations from the checked-in schemas
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/unused
+        run: |
+          git show v1.0:prisma/schema.prisma > v1.prisma
+          npx prisma migrate diff --from-empty --to-schema-datamodel v1.prisma --script > baseline.sql
+          npx prisma migrate diff --from-schema-datamodel v1.prisma --to-schema-datamodel prisma/schema.prisma --script > pilot.sql
+          echo BEGIN_BASELINE
+          cat baseline.sql
+          echo END_BASELINE
+          echo BEGIN_PILOT
+          cat pilot.sql
+          echo END_PILOT

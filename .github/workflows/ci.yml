@@ -1,10 +1,11 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main, 'claude/**']
+    branches: [main, '2.0', 'claude/**']
   pull_request:
-    branches: [main]
+    branches: [main, '2.0']
 
 env:
   NODE_VERSION: '20'
